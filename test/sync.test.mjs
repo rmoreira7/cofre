@@ -116,3 +116,30 @@ test("the phone's month-end summary is taken once per period, and not again once
   await from({ closing: { ...c, id: "2026-12" } });
   assert.deepEqual([s.closing.id, s.closing.sent], ["2026-12", false]);
 });
+
+import { pullRules, RULES_FILE, RULES_AT } from "../src/lib/remote.js";
+
+test("rules from the laptop: the phone reads rules.at first and downloads rules.enc only when it is newer", async () => {
+  const key = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
+  const text = JSON.stringify({ format: "cofre-rules", exported_at: "2026-11-30T12:00:00-03:00" });
+  const files = { [RULES_AT]: await seal({ at: "2026-11-30T12:00:00-03:00" }, key), [RULES_FILE]: await seal({ text }, key) };
+  const asked = [];
+  const fetch = async (url) => {
+    const f = decodeURIComponent(new URL(url).pathname.split("/").at(-1));
+    asked.push(f);
+    assert.match(url, /^https:\/\/gist\.githubusercontent\.com\/owner_x\/abc123\/raw\//);
+    return files[f] ? { ok: true, status: 200, text: async () => files[f] } : { ok: false, status: 404, text: async () => "" };
+  };
+  const opts = { owner: "owner_x", gist: "abc123", key, fetch };
+  assert.deepEqual(await pullRules({ ...opts, have: "2026-11-27T12:29:00-03:00" }), { at: "2026-11-30T12:00:00-03:00", text });
+  asked.length = 0;
+  assert.equal(await pullRules({ ...opts, have: "2026-11-30T15:00:00Z" }), null, "same moment in another offset → not newer");
+  assert.deepEqual(asked, [RULES_AT], "not newer → the big file is never downloaded");
+  assert.ok(await pullRules({ ...opts, have: null }), "no rules yet → take it");
+  delete files[RULES_AT];
+  assert.equal(await pullRules({ ...opts, have: null }), null, "never published → null");
+  const other = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
+  files[RULES_AT] = await seal({ at: "2026-12-01T00:00:00Z" }, other);
+  await assert.rejects(pullRules({ ...opts, have: null }), "sealed with another key → error, the current rules stay");
+  await assert.rejects(pullRules({ ...opts, fetch: async () => ({ ok: false, status: 500, text: async () => "" }) }), /gist 500/);
+});

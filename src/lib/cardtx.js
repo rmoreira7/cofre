@@ -1,4 +1,4 @@
-// Ghost installments that Pluggy keeps after the card issuer changed a plan. Mirror of analyze.py clean_card().
+// Ghost installments that Pluggy keeps after the card issuer changed a plan.
 //  1. Anticipation: the brought-forward installment posts again with a new date and the original row stays.
 //     Keep the earliest row per (plan, installment number); then trim any number with more copies than the plan has.
 //  2. Reversed purchase: a refund of exactly installment 1's amount within 5 days of the purchase cancels the plan.

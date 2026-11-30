@@ -15,6 +15,23 @@ export async function pullWatcher({ repo, key, fetch = globalThis.fetch }) {
   return { decisions: s.decisions || {}, undone: s.undone || {} };
 }
 
+// The laptop's rules file, published sealed to the same secret gist (rules.enc), with rules.at beside it: a few
+// sealed bytes saying when it was exported, so the phone downloads the whole file only when it is newer than its own.
+// Read like the watcher reads phone.enc: the raw URL, no token. → { at, text } or null (nothing newer, or never published).
+export const RULES_FILE = "rules.enc", RULES_AT = "rules.at";
+export async function pullRules({ owner, gist, key, have = null, fetch = globalThis.fetch, now = Date.now() }) {
+  const raw = async (f) => {
+    const r = await fetch(`https://gist.githubusercontent.com/${owner}/${gist}/raw/${f}?t=${now}`, { cache: "no-store" });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`gist ${r.status}`);
+    return unseal(await r.text(), key);
+  };
+  const at = (await raw(RULES_AT))?.at;
+  if (!at || (have && !(Date.parse(at) > Date.parse(have)))) return null;
+  const file = await raw(RULES_FILE);
+  return file?.text ? { at, text: file.text } : null;
+}
+
 export async function pushPhone({ gist, token, key, value, fetch = globalThis.fetch }) {
   const r = await fetch(`${API}/gists/${gist}`, {
     method: "PATCH",

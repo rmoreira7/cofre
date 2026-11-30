@@ -1,4 +1,5 @@
-// Spending: a port of the spend side of finance/pluggy/analyze.py build(), plus the clusters of design §5.
+// Spending: rows, categories and cycles, plus the clusters of design §5. The one implementation: the laptop checks it
+// against the bank's bill CSVs, not against a copy of this logic.
 import { categorize, learn, entityOf } from "./categorize.js";
 import { cleanCard, refundMatches, refundTarget } from "./cardtx.js";
 import { BANKS, isCardPayment } from "./model.js";

@@ -29,7 +29,7 @@ const TX = ["id", "date", "amount", "description", "operationType", "category", 
 
 // A purchase in another currency comes with `amount` in that currency and `amountInAccountCurrency` in the account's:
 // what the card really charged. Everything here counts the account's money, so that is the amount; the original stays
-// as `foreign` ({ amount, currency }). Mirror of analyze.py in_account_currency().
+// as `foreign` ({ amount, currency }).
 export function inAccountCurrency(transactions, account) {
   const cur = account?.currencyCode || "BRL";
   return (transactions || []).map((t) => {

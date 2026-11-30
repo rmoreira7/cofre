@@ -12,7 +12,8 @@ import { logPositions } from "./lib/income.js";
 import { keepYearEnd } from "./lib/yearend.js";
 import { buildView } from "./lib/view.js";
 import { merge, same, canon } from "./lib/sync.js";
-import { pullWatcher, pushPhone } from "./lib/remote.js";
+import { pullWatcher, pushPhone, pullRules } from "./lib/remote.js";
+import { parseRulesFile } from "./lib/categorize.js";
 import * as home from "./screens/home/index.js";
 import { syncText } from "./screens/home/decisions.js";
 import * as spend from "./screens/spend/index.js";
@@ -20,7 +21,7 @@ import * as investments from "./screens/investments/index.js";
 import * as projection from "./screens/projection/index.js";
 import * as settings from "./screens/settings/index.js";
 
-export const APP_VERSION = "0.41.0";
+export const APP_VERSION = "0.42.0";
 const AUTO_LOCK_MS = 5 * 60 * 1000;
 const SCREENS = { home, spend, investments, projection, settings };
 
@@ -46,6 +47,7 @@ const ctx = {
   update,
   syncNow: () => syncDecisions({ force: true }),
   get sync() { return state.sync; },
+  get rulesSync() { return state.rulesSync || null; },
   view: () => (state.view ||= buildView(state.data, localToday())),
   refresh,
   async setOverride(k, category) {
@@ -89,7 +91,19 @@ function syncDecisions({ force = false } = {}) {
   if (!force && Date.now() - lastSync < 6e4) return Promise.resolve();
   lastSync = Date.now();
   syncing = (async () => {
-    let m, changed = false;
+    let m, changed = false, newRules = false;
+    // A newer rules file from the laptop (push_rules): replaces this one, as Ajustes › Substituir arquivo does. A
+    // failure (no signal, a file that does not parse) is shown in Ajustes › Conexões; the current rules stay and the
+    // decisions still sync.
+    if (cfg.gist) {
+      try {
+        const nr = await pullRules({ owner: cfg.repo.split("/")[0], gist: cfg.gist, key: cfg.key, have: state.data.rules?.exported_at });
+        if (nr) { const rules = parseRulesFile(nr.text); await update((d) => ({ ...d, rules })); newRules = true; }
+        state.rulesSync = { at: new Date(), err: null, got: newRules ? nr.at : state.rulesSync?.got || null };
+      } catch (e) {
+        state.rulesSync = { at: new Date(), err: e.message, got: state.rulesSync?.got || null };
+      }
+    }
     try {
       const w = await pullWatcher({ repo: cfg.repo, key: cfg.key });
       await update((d) => {
@@ -123,7 +137,8 @@ function syncDecisions({ force = false } = {}) {
     } finally {
       syncing = null;
     }
-    if (changed && state.current === "home") go("home");
+    if (newRules) go(state.current);
+    else if (changed && state.current === "home") go("home");
     else { const l = document.querySelector("[data-syncline]"); if (l) l.textContent = syncText(state.sync); }
     if (again) { again = false; return syncDecisions({ force: true }); }
   })();

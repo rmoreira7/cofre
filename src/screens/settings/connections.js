@@ -31,7 +31,7 @@ export function parseItems(text) {
 export function render(t, ctx) {
   const d = ctx.data || {};
   return `${d.credentials ? connections(ctx, d) : setupCard()}
-    <div class="sec">Regras do notebook</div>${rulesCard(d)}
+    <div class="sec">Regras do notebook</div>${rulesCard(d, ctx.rulesSync)}
     <div class="sec">Google Agenda</div>${gcalCard(d)}`;
 }
 
@@ -148,8 +148,10 @@ function connections(ctx, d) {
   </div>`;
 }
 
-function rulesCard(d) {
+// rs: the last check of the gist for a newer file (main.js syncDecisions), null before the first or without a gist.
+function rulesCard(d, rs = null) {
   const r = rulesSummary(d.rules);
+  const auto = d.rules?.sync?.gist ? `<div class="muted sm">${rs?.err ? `<span class="bad">Não consegui buscar um arquivo novo: ${esc(rs.err)}</span>` : `Chega sozinho quando o notebook roda <code>push_rules.mjs</code>${rs?.got ? ` · recebido agora há pouco` : ""}.`}</div>` : "";
   const n = Object.keys(d.userOverrides || {}).length;
   const age = r?.exportedAt ? daysBetween(localToday(new Date(r.exportedAt)), localToday()) : null;
   const t = r?.exportedAt ? new Date(r.exportedAt) : null;
@@ -162,6 +164,7 @@ function rulesCard(d) {
       <div class="field"><span>Patrimônio (pontos)</span><span>${(d.rules.wealth || []).length}</span></div>
     </details>` : `<div class="field"><span>Status</span><span>não importadas</span></div>
     <div class="muted">Gere no notebook com <code>export_rules.py</code> e importe o arquivo aqui. Ele fica só neste aparelho, criptografado.</div>`}
+    ${auto}
     <div class="field"><span>Ajustes feitos no celular</span><span>${n}</span></div>
     <div class="err" role="alert" data-e="rules"></div>
     <input type="file" accept=".json,application/json" data-i="rules" hidden>
