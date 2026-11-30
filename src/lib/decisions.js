@@ -31,16 +31,23 @@ export function validMonthly(list) {
 }
 
 const dueIn = (y, mo, day) => { const last = new Date(Date.UTC(y, mo, 0)).getUTCDate(); return `${y}-${String(mo).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`; };
-// Every matching transaction in the snapshot, newest first.
+const words = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
+// The store a conta's match text starts with, when it is a real word (5+ letters): "Google One" → "google".
+const storeOf = (m) => { const w = words(m.match?.[0])[0] || ""; return w.length >= 5 ? w : null; };
+// Every matching transaction in the snapshot, newest first: the description holds a match text, or, for a conta with a
+// price, the same store charged that exact amount (the store renamed the charge: "Google G1sk002m" for Google One).
 function paymentsOf(snapshot, m) {
   const keys = (m.match || []).map((x) => x.toLowerCase());
   const out = [];
   if (!keys.length) return out;
+  const store = m.amount != null ? storeOf(m) : null;
   for (const it of snapshot?.items || []) {
     if (it.error) continue;
     for (const a of it.accounts || []) for (const t of a.transactions || []) {
+      if (!t.date) continue;
       const desc = String(t.description || "").toLowerCase();
-      if (t.date && keys.some((k) => desc.includes(k))) out.push({ date: t.date.slice(0, 10), amount: Math.abs(t.amount), bank: it.label });
+      const same = store && Math.abs(Math.abs(t.amount) - m.amount) < 0.005 && (a.type === "CREDIT" ? t.amount > 0 && m.card !== false : t.amount < 0 && !m.card) && words(desc).includes(store);
+      if (same || keys.some((k) => desc.includes(k))) out.push({ date: t.date.slice(0, 10), amount: Math.abs(t.amount), bank: it.label });
     }
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));
@@ -76,6 +83,16 @@ export const nextMonthly = (list, today, snapshot = null) => (list || []).flatMa
 export function monthlyPayment(snapshot, m, due) {
   const from = addDays(due, -25), to = addDays(due, 3);
   return paymentsOf(snapshot, m).find((t) => t.date >= from && t.date <= to) || null;
+}
+
+export const monthlyId = (m, due) => `mon:${m.name}:${due.slice(0, 7)}`;
+// Paid as far as the app can tell: the charge is in the data, or you marked it paid (Decisões or Telegram). Your mark
+// counts because the data can miss a charge for good: Meu Pluggy dropped the 27/11/26 Google One from the Nubank card.
+export function monthlyPaid(snapshot, m, due, records = null) {
+  const p = monthlyPayment(snapshot, m, due);
+  if (p) return p;
+  const r = records?.[monthlyId(m, due)];
+  return r && (r.status === "done" || r.status === "other") ? { date: r.at, amount: m.amount ?? null, manual: true } : null;
 }
 
 // What money parked in a checking account costs per business day at today's CDI (% per business day).
@@ -121,9 +138,10 @@ export function candidates(v, { lad, renewals = [], monthly = [], snapshot = nul
   for (const e of v.guarantee?.issuers.filter((x) => x.over) || []) out.push({ id: `fgc:${e.issuer}`, kind: "fgc", title: `Tirar o excesso de ${e.issuer}`, issuer: e.issuer, due: today, days: 0, amount: e.over, joint: e.joint, detail: { total: e.amount } });
   for (const r of upcomingRenewals(renewals, today, RENEWAL_WINDOW)) out.push({ id: `ren:${r.name}:${r.date}`, kind: "renewal", title: `${r.name} renova`, name: r.name, due: r.date, days: r.days, amount: r.amount ?? null, every: r.every, detail: r.note || null });
   for (const m of nextMonthly(monthly, today, snapshot)) {
-    // On a credit card it is charged by itself (YouTube, Google One): nothing to decide, it leaves with the card's bill.
-    if (m.card || m.days > BILL_WINDOW || monthlyPayment(snapshot, m, m.due)) continue;
-    out.push({ id: `mon:${m.name}:${m.due.slice(0, 7)}`, kind: "monthly", title: `Pagar ${m.name}`, name: m.name, due: m.due, days: m.days, amount: m.amount ?? null, match: m.match || [], detail: m.note || null });
+    // On a credit card it is charged by itself (YouTube, Google One): nothing to decide while it is due. Past its day with
+    // no charge in the data, it opens so you can confirm it from the card's own app (the data can miss a charge).
+    if (m.days > BILL_WINDOW || (m.card && m.days >= 0) || monthlyPayment(snapshot, m, m.due)) continue;
+    out.push({ id: monthlyId(m, m.due), kind: "monthly", title: `${m.card ? "Confirmar" : "Pagar"} ${m.name}`, name: m.name, due: m.due, days: m.days, amount: m.amount ?? null, match: m.match || [], ...(m.card && { card: true }), detail: m.note || null });
   }
   return out.sort((a, b) => a.days - b.days || (b.amount || 0) - (a.amount || 0));
 }
@@ -183,7 +201,8 @@ export function outcome(rec, snapshot, { today, idleCash = 5000 } = {}) {
   if (d.kind === "monthly") {
     const paid = monthlyPayment(snapshot, d, d.due);
     if (paid) return { state: "ok", paid: paid.amount, date: paid.date };
-    if (!d.match?.length) return { state: "manual" };
+    // On the card, confirming means you saw the charge where the data did not: nothing left to check.
+    if (!d.match?.length || d.card) return { state: "manual" };
     return { state: today > addDays(d.due, 3) ? "no" : "wait" };
   }
   if (d.kind === "fgc") return { state: "wait" };

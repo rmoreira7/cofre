@@ -57,7 +57,8 @@ function why(d) {
   if (d.kind === "idle") return `${brl(d.detail.balance)} na conta · reserva de ${brl(d.detail.reserve)} (Ajustes › Metas)`;
   if (d.kind === "fgc") return `${brl(d.detail.total)} neste emissor · o FGC cobre até R$ 250 mil`;
   if (d.kind === "renewal") return d.detail ? esc(d.detail) : "";
-  if (d.kind === "monthly") return [d.amount != null && "valor aproximado", d.detail && esc(d.detail), d.match?.length && "fecha sozinha quando a cobrança aparecer"].filter(Boolean).join(" · ");
+  if (d.kind === "monthly") return d.card ? ["a cobrança no cartão não apareceu nos dados: se ela está no app do cartão, marque como paga", d.detail && esc(d.detail)].filter(Boolean).join(" · ")
+    : [d.amount != null && "valor aproximado", d.detail && esc(d.detail), d.match?.length && "fecha sozinha quando a cobrança aparecer"].filter(Boolean).join(" · ");
   if (d.kind === "maturity") return earnWhy(d.earn);
   return "";
 }

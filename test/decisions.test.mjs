@@ -142,3 +142,39 @@ test("rolling bills: due `every` days after the last payment, a Friday to Sunday
   const rec = decide({}, open, "done", { today: "2026-12-01" })[open.id];
   assert.equal(outcome(rec, s2, { today: "2026-12-03" }).state, "ok");
 });
+
+import { monthlyPaid } from "../src/lib/decisions.js";
+import { agenda } from "../src/lib/agenda.js";
+
+// Google One on the card, R$ 9,99 on the 27th. Sep/26 it came as "Google G1sk002m"; Nov/26 it never reached the data.
+const one = { name: "Conta Card", day: 27, amount: 9.99, match: ["Google One"], card: true };
+const card = (...rows) => ({ items: [{ label: "card_a", accounts: [{ type: "CREDIT", transactions: rows.map(([date, description, amount]) => ({ date: `${date}T19:03:00Z`, description, amount })) }] }] });
+
+test("a renamed card charge closes its conta: same store word, same amount to the cent", () => {
+  assert.ok(monthlyPayment(card(["2026-09-27", "Google G1sk002m", 9.99]), one, "2026-09-27"), "renamed charge, same price → paid");
+  assert.ok(monthlyPayment(card(["2026-09-27", "Dl*Google Google", 9.99]), one, "2026-09-27"), "processor prefix → paid");
+  assert.equal(monthlyPayment(card(["2026-09-27", "Google Youtube", 16.9]), one, "2026-09-27"), null, "same store, other price → not this conta");
+  assert.equal(monthlyPayment(card(["2026-09-27", "Googleplex Store", 9.99]), one, "2026-09-27"), null, "the store must be a whole word");
+  assert.equal(monthlyPayment(card(["2026-09-27", "Google G1sk002m", -9.99]), one, "2026-09-27"), null, "a refund on the card does not pay it");
+  const noPrice = { ...one, amount: null };
+  assert.equal(monthlyPayment(card(["2026-09-27", "Google G1sk002m", 9.99]), noPrice, "2026-09-27"), null, "no price → name match only");
+  const short = { name: "Conta A", day: 10, amount: 200, match: ["Pgt*Conta A"] };
+  assert.equal(monthlyPayment(charged("2026-12-05", "Pgt boleto"), short, "2026-12-10"), null, "a short first word (pgt) never matches by store");
+});
+
+test("a card conta the data never shows opens as Confirmar after its day, and your mark counts as paid", () => {
+  const empty = { items: [] };
+  assert.ok(!candidates(v, { lad, monthly: [one], snapshot: empty, today: "2026-11-25" }).some((d) => d.kind === "monthly"), "before its day: nothing to decide");
+  const [d] = candidates(v, { lad, monthly: [one], snapshot: empty, today: "2026-11-30" }).filter((x) => x.kind === "monthly");
+  assert.deepEqual([d.id, d.title, d.card, d.days], ["mon:Conta Card:2026-11", "Confirmar Conta Card", true, -3]);
+  const records = decide({}, d, "done", { today: "2026-11-30" });
+  assert.equal(outcome(records[d.id], empty, { today: "2026-12-05" }).state, "manual", "your word stands: it never comes back as failed");
+  assert.equal(board([d], records, empty, { today: "2026-11-30" }).open.length, 0);
+  assert.deepEqual(monthlyPaid(empty, one, "2026-11-27", records), { date: "2026-11-30", amount: 9.99, manual: true });
+  assert.equal(monthlyPaid(empty, one, "2026-11-27", {}), null);
+  const snoozed = decide({}, d, "snoozed", { today: "2026-11-30" });
+  assert.equal(monthlyPaid(empty, one, "2026-11-27", snoozed), null, "snoozed is not paid");
+  const shown = (recs) => agenda({ cards: [], mat: { rows: [] }, monthly: [one], snapshot: empty, records: recs, today: "2026-11-30", days: 30 }).filter((e) => e.kind === "monthly");
+  assert.ok(shown({})[0].late, "no charge, no mark → late");
+  assert.equal(shown(records).length, 0, "marked paid → gone from the next 30 days");
+});

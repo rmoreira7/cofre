@@ -4,7 +4,7 @@
 // the target. Plus what is already known to come before the close (contas do mês, renewals), so the daily allowance
 // is what is really free.
 import { cycleBounds } from "./spend.js";
-import { nextMonthly, monthlyPayment, upcomingRenewals } from "./decisions.js";
+import { nextMonthly, monthlyPaid, upcomingRenewals } from "./decisions.js";
 import { daysBetween } from "./format.js";
 
 const PAST = 6, MIN_PAST = 3, NEAR = 0.05, EARLY = 0.2; // within 5 % of the target = on pace; no verdict in the first 20 %
@@ -18,7 +18,7 @@ function boundsOf(label, cycles) {
 
 // month: monthView(). → { share, usual (past cycles used), expected, delta, projected, committed: [{ name, date, amount }],
 // committedTotal, free, perDay, tone }
-export function pace(month, { rows, cycles = null, monthly = [], renewals = [], snapshot = null, today }) {
+export function pace(month, { rows, cycles = null, monthly = [], renewals = [], snapshot = null, records = null, today }) {
   const key = cycles ? "cyc" : "m";
   const elapsed = Math.min(1, (daysBetween(month.start, today) + 1) / month.length);
   const shares = [];
@@ -42,7 +42,7 @@ export function pace(month, { rows, cycles = null, monthly = [], renewals = [], 
   // renewals with a price, on their date.
   const committed = [];
   for (const m of nextMonthly(monthly, today, snapshot)) {
-    if (m.amount == null || m.due <= today || m.due > month.end || monthlyPayment(snapshot, m, m.due)) continue;
+    if (m.amount == null || m.due <= today || m.due > month.end || monthlyPaid(snapshot, m, m.due, records)) continue;
     committed.push({ name: m.name, date: m.due, amount: m.amount });
   }
   for (const r of upcomingRenewals(renewals, today, daysBetween(today, month.end))) {

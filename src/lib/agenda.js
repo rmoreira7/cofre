@@ -2,13 +2,14 @@
 // already posted), the monthly bills paid by hand (with ✓ once the charge shows), renewals, maturities and the forecast
 // salary. Pure; Início shows the next 30 days of it and Início › Agenda up to 90.
 import { timeline } from "./model.js";
-import { nextMonthly, monthlyPayment, upcomingRenewals } from "./decisions.js";
+import { nextMonthly, monthlyPaid, upcomingRenewals } from "./decisions.js";
 import { daysBetween } from "./format.js";
 
 const addMonths = (ym, n) => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const dueIn = (ym, day) => { const [y, m] = ym.split("-").map(Number); return `${ym}-${String(Math.min(day, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, "0")}`; };
 
-export function agenda({ cards = [], bills = [], mat, salary = [], monthly = [], renewals = [], snapshot = null, cash = null, today, days = 90 }) {
+// records: the decisions (Decisões and Telegram); a conta marked paid there counts as paid when the data has no charge.
+export function agenda({ cards = [], bills = [], mat, salary = [], monthly = [], renewals = [], snapshot = null, records = null, cash = null, today, days = 90 }) {
   const fromReserve = (bank) => Boolean(cash?.earmark && cash.billBank === bank);
   const out = timeline({ cards, mat, salary, today, days }).map((e) => ({ ...e, pay: e.kind === "bill", ...(e.kind === "bill" && fromReserve(e.bank) && { reserve: true }) }));
   const inWindow = (d) => daysBetween(today, d) >= 0 && daysBetween(today, d) <= days;
@@ -27,7 +28,7 @@ export function agenda({ cards = [], bills = [], mat, salary = [], monthly = [],
     }
   }
   for (const m of nextMonthly(monthly, today, snapshot)) {
-    const paid = monthlyPayment(snapshot, m, m.due);
+    const paid = monthlyPaid(snapshot, m, m.due, records);
     if (!paid && m.due < today) { out.push({ date: m.due, kind: "monthly", name: m.name, amount: -(m.amount || 0), pay: true, late: true, card: Boolean(m.card), note: m.note }); continue; }
     if (!inWindow(m.due) && !(paid && m.due >= today)) continue;
     out.push({ date: m.due, kind: "monthly", name: m.name, amount: -(paid?.amount ?? m.amount ?? 0), pay: true, approx: !paid, paid: paid?.date || null, card: Boolean(m.card), note: m.note });
