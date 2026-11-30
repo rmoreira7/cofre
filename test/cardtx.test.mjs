@@ -5,14 +5,27 @@ import { ghostIds, cleanCard } from "../src/lib/cardtx.js";
 let id = 0;
 const inst = (desc, n, total, amount, date, purchaseDate, status = "POSTED") => ({ id: `t${++id}`, description: `${desc} ${n}/${total}`, amount, date: `${date}T12:00:00Z`, status, creditCardMetadata: { paymentType: "INSTALLMENT", installmentNumber: n, totalInstallments: total, purchaseDate } });
 
-test("anticipation: earliest row per installment survives, extra copies trimmed", () => {
+test("anticipation: one purchase brought forward keeps the earlier copy of each installment", () => {
   const rows = [
-    inst("Air Example", 1, 3, 100, "2026-05-27", "2026-05-27"), inst("Air Example", 1, 3, 100, "2026-05-27", "2026-05-27"),
+    inst("Air Example", 1, 3, 100, "2026-05-27", "2026-05-27"),
     inst("Air Example", 2, 3, 100, "2026-06-01", "2026-05-27"), inst("Air Example", 2, 3, 100, "2026-06-27", "2026-05-27"),
     inst("Air Example", 3, 3, 100, "2026-06-01", "2026-05-27"), inst("Air Example", 3, 3, 100, "2026-07-27", "2026-05-27"),
   ];
   const kept = cleanCard(rows);
   assert.deepEqual(kept.map((t) => [t.creditCardMetadata.installmentNumber, t.date.slice(0, 10)]), [[1, "2026-05-27"], [2, "2026-06-01"], [3, "2026-06-01"]]);
+});
+
+// Two identical tickets bought together, one brought forward: two 1/N rows, and the bank bills both plans (checked
+// against the bank's own bill CSVs, parity/check_csv.mjs: 1/6 twice on one bill, then one installment per bill).
+test("two identical purchases: as many rows per installment as there are 1/N rows", () => {
+  const rows = [
+    inst("Air Example", 1, 3, 100, "2026-05-27", "2026-05-27"), inst("Air Example", 1, 3, 100, "2026-05-27", "2026-05-27"),
+    inst("Air Example", 2, 3, 100, "2026-06-01", "2026-05-27"), inst("Air Example", 2, 3, 100, "2026-06-27", "2026-05-27"),
+    inst("Air Example", 3, 3, 100, "2026-06-01", "2026-05-27"), inst("Air Example", 3, 3, 100, "2026-07-27", "2026-05-27"),
+  ];
+  assert.equal(ghostIds(rows).size, 0);
+  const extra = [...rows, inst("Air Example", 3, 3, 100, "2026-08-27", "2026-05-27")];
+  assert.deepEqual([...ghostIds(extra)].map((id) => extra.find((t) => t.id === id).date.slice(0, 10)), ["2026-08-27"], "a third copy of 3/3 is still a ghost: the latest goes");
 });
 
 test("reversed purchase: refunds of installment 1 cancel that many copies", () => {

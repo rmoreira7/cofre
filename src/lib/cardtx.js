@@ -34,14 +34,24 @@ export function ghostIds(transactions) {
       if (!byNum.has(n)) byNum.set(n, []);
       byNum.get(n).push(t);
     }
-    // 1. anticipation: rows of one installment number on different dates → only the earliest date survives
-    for (const xs of byNum.values()) {
-      const dates = [...new Set(xs.map((t) => t.date.slice(0, 10)))].sort();
-      if (dates.length > 1) for (const t of xs) if (t.date.slice(0, 10) !== dates[0]) drop.add(t.id);
-    }
+    // How many purchases share this plan: installment 1 is never brought forward, so its rows count them (two identical
+    // tickets bought together = two 1/N rows, both real; the bank bills both plans). Each number keeps that many rows,
+    // the earliest first: a brought-forward copy is dated before the original it replaces. Without installment 1 in
+    // the data (a plan older than it): only the earliest date of each number, then the fewest rows any number has.
     const kept = (n) => byNum.get(n).filter((t) => !drop.has(t.id));
+    const early = (xs) => [...xs].sort((a, b) => a.date.localeCompare(b.date));
+    if (byNum.has(1)) {
+      const copies = byNum.get(1).length;
+      for (const xs of byNum.values()) early(xs).slice(copies).forEach((t) => drop.add(t.id));
+    } else {
+      for (const xs of byNum.values()) {
+        const dates = [...new Set(xs.map((t) => t.date.slice(0, 10)))].sort();
+        if (dates.length > 1) for (const t of xs) if (t.date.slice(0, 10) !== dates[0]) drop.add(t.id);
+      }
+      const fewest = Math.min(...[...byNum.keys()].map((n) => kept(n).length));
+      for (const n of byNum.keys()) kept(n).slice(fewest).forEach((t) => drop.add(t.id));
+    }
     const copies = Math.min(...[...byNum.keys()].map((n) => kept(n).length));
-    for (const n of byNum.keys()) kept(n).slice(copies).forEach((t) => drop.add(t.id));
 
     // 2. reversed purchase: refunds of installment 1's exact amount, ≤ 5 days after the purchase
     const first = byNum.has(1) ? kept(1) : [];
