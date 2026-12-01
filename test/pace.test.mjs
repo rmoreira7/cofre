@@ -42,3 +42,15 @@ test("early in the period, or without three past periods, there is no verdict fr
   assert.equal(linear.usual, 0);
   assert.equal(linear.share, 0.5);
 });
+
+import { nextSync } from "../src/lib/format.js";
+
+// Ajustes › Conexões: when Pluggy syncs a bank next, in local time; once it has passed there is nothing to wait for.
+test("nextSync: today, tomorrow, a later day, passed or missing", () => {
+  const now = new Date(2026, 11, 1, 15, 0);
+  assert.equal(nextSync(new Date(2026, 11, 1, 18, 11).toISOString(), now), "hoje ~18:11");
+  assert.equal(nextSync(new Date(2026, 11, 2, 12, 18).toISOString(), now), "amanhã ~12:18");
+  assert.equal(nextSync(new Date(2026, 11, 4, 9, 5).toISOString(), now), "04/12 ~09:05");
+  assert.equal(nextSync(new Date(2026, 11, 1, 14, 0).toISOString(), now), null);
+  assert.equal(nextSync(null, now), null);
+});

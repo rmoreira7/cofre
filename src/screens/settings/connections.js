@@ -1,7 +1,7 @@
-// Ajustes › Conexões: the Pluggy credentials and connections (status, consent, add · change ID · remove), and the
+// Ajustes › Conexões: the Pluggy credentials and connections (status, consent, last and next sync, add · change ID · remove), and the
 // rules file from the laptop (import, age, overrides made on the phone → export), and the Google Agenda client.
 import { parseRulesFile, rulesSummary, exportUserOverrides, entityOf } from "../../lib/categorize.js";
-import { esc, when, MES, ddmm, daysBetween, localToday } from "../../lib/format.js";
+import { esc, when, nextSync, MES, ddmm, daysBetween, localToday } from "../../lib/format.js";
 import { itemStatus, BANKS, bankName, primaryEntity } from "../../lib/model.js";
 import { download } from "../../ui/shell.js";
 
@@ -120,6 +120,8 @@ function connections(ctx, d) {
   const rows = creds.items.map((i) => {
     const st = status.find((x) => x.label === i.label);
     const data = st?.collected ? when(st.collected) : null;
+    const nxt = st?.collected ? nextSync(st.nextSync) : null;
+    const sync = !st?.collected ? "" : st.nextSync && !nxt ? " · já pode ter dados novos" : nxt ? ` · próxima ${nxt}` : "";
     const joint = me && d.rules && entityOf(i.label, d.rules) && entityOf(i.label, d.rules) !== me;
     const left = st?.consent ? daysBetween(today, st.consent) : null;
     const chip = !st ? ["warn", "sem dados"] : st.stale || st.error ? ["bad", "falhou"] : !st.ok ? ["warn", (st.status || "").toLowerCase() || "pendente"]
@@ -127,13 +129,14 @@ function connections(ctx, d) {
     const open = openConn === i.label;
     return `<div class="conn-row"><button class="conn${open ? " open" : ""}" data-c="${esc(i.label)}" aria-expanded="${open}">
         <i class="dot" style="background:${BANKS[i.label]?.color || "var(--ink-3)"}"></i>
-        <span class="l"><span>${esc(bankName(i.label))}${joint ? ' <span class="chip joint chip-s">conjunta</span>' : ""}</span><small${data?.stale ? ' class="stale"' : ""}>${data ? `dados de ${data.text}` : "sem dados ainda"}${BANKS[i.label]?.balanceOnly ? " · só saldo" : ""}</small></span>
+        <span class="l"><span>${esc(bankName(i.label))}${joint ? ' <span class="chip joint chip-s">conjunta</span>' : ""}</span><small${data?.stale ? ' class="stale"' : ""}>${data ? `dados de ${data.text}${sync}` : "sem dados ainda"}${BANKS[i.label]?.balanceOnly ? " · só saldo" : ""}</small></span>
         <span class="chip ${chip[0]}">${esc(chip[1])}</span><i class="caret">›</i></button>
       ${open ? `<div class="conn-more"><span>item ${esc(mask(i.id))}</span><span><button class="lnk" data-a="conn-id" data-l="${esc(i.label)}">Trocar ID</button><button class="lnk bad" data-a="conn-rm" data-l="${esc(i.label)}">Remover</button></span></div>` : ""}</div>`;
   }).join("");
   const free = Object.keys(BANKS).filter((k) => !creds.items.some((i) => i.label === k));
   return `<div class="card">
     ${rows}
+    <div class="muted sm mt6">O Pluggy sincroniza cada banco ~1×/dia. Compras no cartão podem levar 1–2 dias para aparecer (mais no fim de semana).</div>
     <div class="muted mt6" data-p>${ctx.progress || ""}</div>
     <button class="btn" data-a="refresh">Atualizar agora</button>
     <div class="row mt10"><button class="lnk" data-a="add">${adding ? "Cancelar" : "+ Adicionar conexão"}</button><button class="lnk muted" data-a="creds">${editCreds ? "Cancelar" : "Credenciais Pluggy ›"}</button></div>

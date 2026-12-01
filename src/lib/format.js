@@ -31,6 +31,18 @@ export function when(iso, now = new Date(), staleH = 30) {
   return { text: `${day}, ${hhmm}`, stale: (now - t) / 36e5 > staleH };
 }
 
+// When Pluggy syncs the bank next (nextAutoSyncAt): "hoje ~18:11", "amanhã ~12:18", or null once it has passed —
+// then the bank may already hold newer data and a refresh fetches it.
+export function nextSync(iso, now = new Date()) {
+  if (!iso) return null;
+  const t = new Date(iso);
+  if (t <= now) return null;
+  const hhmm = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+  const tm = new Date(now); tm.setDate(tm.getDate() + 1);
+  const day = localToday(t) === localToday(now) ? "hoje" : localToday(t) === localToday(tm) ? "amanhã" : ddmm(localToday(t));
+  return `${day} ~${hhmm}`;
+}
+
 export function ago(iso, now = new Date()) {
   const w = when(iso, now, 24);
   return { text: `Atualizado ${w.text}`, stale: w.stale };
