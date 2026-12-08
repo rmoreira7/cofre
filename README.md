@@ -26,6 +26,10 @@ this week, idle cash with its cost per business day, FGC, failed banks, expiring
 above the usual pace) are built on the phone (`src/lib/warnings.js`) and sent once each per cycle. The renewal list is a private Actions secret (`COFRE_RENEWALS`)
 and a `renewals` list in the rules file, never in this repository.
 
+A Telegram call that hits a network blip is retried (3 tries; `watch/net.mjs`). A message that still fails is skipped,
+not fatal (`watch/send.mjs`): the others go out, the state is still saved, nothing is recorded for the lost one (it is
+tried again on the next run), and the next run opens by saying how many did not arrive.
+
 Each decision is its own Telegram message with **✓ Feito / ⏰ Adiar** buttons (then **↩ Desfazer**). `taps.yml` picks up
 the taps every ~10 minutes from 07:00 to 23:00 (started by cron-job.org; a network blip skips the run) and edits the message; the daily run stops repeating a decided item, checks it against the
 bank data with the app's `outcome()`, and reports once (confirmed, or not found: it then speaks again). That memory is

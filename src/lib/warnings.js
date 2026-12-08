@@ -44,11 +44,22 @@ export function warningText(i, daysLeft) {
 // The ones not sent yet in this cycle; marks them sent in state.warned ({ cycle, ids }). Nothing once the cycle the
 // phone last saw has closed (the phone was not opened since): those numbers are the Fechamento's now.
 const plus = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
-export function newWarnings(state, w, today) {
+// The warnings not yet sent this cycle, as { id, text }, without marking them: the sender marks each one that went
+// out (markWarned), so a message Telegram never received is tried again on the next run.
+export function pendingWarnings(state, w, today) {
   if (!validWarnings(w) || plus(w.at, w.daysLeft) < today) return [];
-  if (state.warned?.cycle !== w.cycle) state.warned = { cycle: w.cycle, ids: [] };
-  const fresh = w.items.filter((i) => !state.warned.ids.includes(i.id));
-  state.warned.ids.push(...fresh.map((i) => i.id));
+  const sent = state.warned?.cycle === w.cycle ? state.warned.ids : [];
   const days = w.daysLeft - Math.round((Date.parse(today) - Date.parse(w.at)) / 864e5);
-  return fresh.map((i) => warningText(i, days));
+  return w.items.filter((i) => !sent.includes(i.id)).map((i) => ({ id: i.id, cycle: w.cycle, text: warningText(i, days) }));
+}
+
+export function markWarned(state, { id, cycle }) {
+  if (state.warned?.cycle !== cycle) state.warned = { cycle, ids: [] };
+  if (!state.warned.ids.includes(id)) state.warned.ids.push(id);
+}
+
+export function newWarnings(state, w, today) {
+  const p = pendingWarnings(state, w, today);
+  for (const x of p) markWarned(state, x);
+  return p.map((x) => x.text);
 }

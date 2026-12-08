@@ -15,10 +15,12 @@ import { view, decide, decisionText, digest } from "./decide.mjs";
 import { explain, MODEL } from "./explain.mjs";
 import { createTelegram } from "./telegram.mjs";
 import { load, save, EMPTY } from "./state.mjs";
-import { applyTaps, syncMessages, buttons, pruneMessages, sig } from "./taps.mjs";
+import { applyTaps, syncMessages, pruneMessages } from "./taps.mjs";
+import { sendAll } from "./send.mjs";
+import { isNetworkError } from "./net.mjs";
 import { pullPhone } from "./phone.mjs";
 import { closingText } from "../src/lib/closing.js";
-import { newWarnings } from "../src/lib/warnings.js";
+import { pendingWarnings } from "../src/lib/warnings.js";
 
 const need = (k) => process.env[k] || (console.error(`missing ${k}`), process.exit(2));
 const dry = process.env.DRY_RUN === "1";
@@ -84,9 +86,11 @@ const withState = Boolean(statePath && stateKey);
 const state = withState ? await load(statePath, stateKey) : structuredClone(EMPTY);
 
 // 1 · taps since the last run (the taps workflow normally got them already), and what was decided on the phone
-if (withState && tg) console.log(`taps: ${await applyTaps(state, tg, { chatId: need("TELEGRAM_CHAT_ID"), today })}`);
+// A network blip here only delays the taps: the offset stays put and the taps workflow picks them up.
+const blip = (what) => (e) => { if (!isNetworkError(e)) throw e; console.log(`::warning::${what} skipped, network: ${e.cause?.code || e.code}`); return "skipped"; };
+if (withState && tg) console.log(`taps: ${await applyTaps(state, tg, { chatId: need("TELEGRAM_CHAT_ID"), today }).catch(blip("taps"))}`);
 if (withState) console.log(`phone: ${await pullPhone(state, { gist: process.env.COFRE_PHONE_GIST, key: stateKey })}`);
-if (withState && tg) console.log(`edited: ${await syncMessages(state, tg)}`);
+if (withState && tg) console.log(`edited: ${await syncMessages(state, tg).catch(blip("edits"))}`);
 // Lists edited on the phone win over the secrets (which only seed a phone that never edited them).
 const renewals = state.lists?.renewals || envRenewals, monthly = state.lists?.monthly || envMonthly;
 console.log(`lists: ${state.lists ? "phone" : "secrets"}`);
@@ -104,8 +108,8 @@ const reports = [];
 for (const [id, o] of out) {
   if (!o || o.state === state.reported[id]) continue;
   const t = reportText(state.decisions[id], o);
-  if (t) reports.push(t);
-  state.reported[id] = o.state;
+  if (t) reports.push({ id, state: o.state, text: t }); // recorded once it is sent
+  else state.reported[id] = o.state;
 }
 
 // 3 · what is due today, minus what was decided (unless its check failed) or snoozed
@@ -131,21 +135,12 @@ const week = digest(d, today, state.week);
 // The month-end summary from the phone, once per period (state.closing.sent).
 const close = state.closing && !state.closing.sent ? closingText(state.closing) : null;
 // Mid-cycle warnings from the phone, each once per cycle (state.warned).
-const warns = withState && state.warnings ? newWarnings(state, state.warnings, today) : [];
+const warns = withState && state.warnings ? pendingWarnings(state, state.warnings, today) : [];
 console.log(`warnings: ${warns.length}`);
 if (dry) {
-  for (const t of [...reports, ...d.urgent.map(decisionText), ...(week ? [week] : []), ...(close ? [close] : []), ...warns]) console.log("\n" + t);
+  for (const t of [...reports.map((r) => r.text), ...d.urgent.map(decisionText), ...(week ? [week] : []), ...(close ? [close] : []), ...warns.map((w) => w.text)]) console.log("\n" + t);
 } else {
-  for (const t of reports) await tg.send(t);
-  for (const u of d.urgent) {
-    const text = decisionText(u);
-    const n = withState ? ++state.seq : null;
-    const m = await tg.send(text, withState ? buttons(n) : null);
-    if (withState) state.messages[n] = { id: u.id, d: u.d, text, at: today, mid: m.message_id, seen: sig(state, u.id) };
-  }
-  if (week) await tg.send(week);
-  if (close) { await tg.send(close); state.closing.sent = true; }
-  for (const t of warns) await tg.send(t);
-  console.log("sent");
+  const r = await sendAll(tg, state, { today, withState, reports, urgent: d.urgent, week, close, warns });
+  console.log(`sent: ${r.sent}, failed: ${r.failed}`);
 }
 if (withState && !dry) { pruneMessages(state, today); await save(statePath, state, stateKey); }

@@ -5,6 +5,7 @@
 import { decide, undo } from "../src/lib/decisions.js";
 import { forget, tsOf } from "../src/lib/sync.js";
 import { localToday } from "../src/lib/format.js";
+import { isNetworkError } from "./net.mjs";
 
 const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 export const KEEP_MESSAGES_DAYS = 60;
@@ -81,14 +82,7 @@ export function pruneMessages(state, today) {
   state.messages = Object.fromEntries(Object.entries(state.messages).filter(([, m]) => m.at >= c));
 }
 
-// A connection that never reached Telegram or GitHub (timeout, DNS, reset), as opposed to an API answer saying no.
-const NET = /^(ETIMEDOUT|ENETUNREACH|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|EPIPE|UND_ERR_\w+)$/;
-export function isNetworkError(e) {
-  for (let c = e, i = 0; c && i < 5; c = c.cause, i++) {
-    if (NET.test(c.code || "") || (c.errors || []).some((x) => NET.test(x.code || ""))) return true;
-  }
-  return false;
-}
+export { isNetworkError };
 
 // CLI: node watch/taps.mjs — env TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, COFRE_STATE_KEY, STATE_PATH, and optionally
 // COFRE_PHONE_GIST (the phone's decisions, merged in).
