@@ -1,5 +1,5 @@
 // Gastos › Histórico: one bar per closed cycle (the same layout as Parcelas); tap one to see what it was spent on,
-// per group against its limit, what came in, and its largest purchases. The realistic-target card comes last.
+// per group against its limit, what came in, and its largest purchases.
 import { brl, ddmm, esc, MES } from "../../lib/format.js";
 import { CLUSTERS } from "../../lib/spend.js";
 import { kBRL } from "./common.js";
@@ -17,23 +17,19 @@ const k = (n) => (n >= 1000 ? `${(n / 1000).toLocaleString("pt-BR", { maximumFra
 const GROUP = Object.fromEntries(CLUSTERS.map((c) => [c.id, c.label]));
 
 export function render(t) {
-  const { month: v, avg12, avgN, goals } = t;
+  const { month: v, avg12, avgN } = t;
   const ids = Object.keys(t.periods || {}).sort().slice(-SHOWN);
   if (!ids.length) return '<div class="card empty"><b>Sem histórico</b>Nenhum ciclo fechado ainda.</div>';
   const sel = ids.includes(picked) ? picked : ids.at(-1);
   const p = t.periods[sel];
-  return `${barsCard(ids, t.periods, sel, v, avg12, avgN)}${periodCard(p, t.trends)}${purchasesCard(t, p)}${goalsCard(goals, v.target, avg12, avgN)}`;
+  return `${barsCard(ids, t.periods, sel, v, avg12, avgN)}${periodCard(p, t.trends)}${purchasesCard(t, p)}`;
 }
 
-export function bind(pane, t, ctx, { repaint, rerender }) {
+export function bind(pane, t, ctx, { repaint }) {
   pane.onclick = (e) => {
     const m = e.target.closest("[data-hm]")?.dataset.hm;
     if (m) { picked = m; all = false; repaint(); pane.querySelector("[data-period]")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
     if (e.target.closest('[data-a="all-buys"]')) { all = true; repaint(); return; }
-    if (e.target.closest('[data-a="goals"]') && t.goals) {
-      const g = t.goals;
-      ctx.save({ ...ctx.data, settings: { ...(ctx.data.settings || {}), target: g.target, limits: { ...(ctx.data.settings?.limits || {}), ...g.limits } } }).then(rerender);
-    }
   };
 }
 
@@ -68,9 +64,10 @@ function periodCard(p, trends = {}) {
   }).join("");
   return `<div class="card" data-period>
       <div class="row"><div class="label">${p.cycle ? `Ciclo ${ddmm(p.start)} → ${ddmm(p.end)}` : mon(p.id)}</div><span class="chip${p.over ? " bad" : " ok"}">${p.over ? `${brl(p.spent - p.target)} acima` : `sobrou ${brl(p.target - p.spent)}`}</span></div>
-      <div class="row mt6"><div class="hero-row"><span class="kpi">${brl(p.spent)}</span><span class="muted">de ${brl(p.target)}</span></div></div>
+      <div class="row mt6"><div class="hero-row"><span class="kpi">${brl(p.spent)}</span><span class="muted">de ${brl(p.target)} no cartão</span></div></div>
       <div class="track goal-track mt8"><div class="fill" style="width:${pct}%;background:var(${p.over ? "--bad" : "--ok"})"></div></div>
       ${p.cardOnly ? "" : `<div class="dlist mt8">
+        ${p.accountSpent > 0 ? `<div><span>Pix e conta</span><span>${brl(p.accountSpent)}</span></div>` : ""}
         ${p.income ? `<div><span>Entrou</span><span>${brl(p.income)} · ${p.left >= 0 ? "sobrou" : "faltou"} ${brl(Math.abs(p.left))}</span></div>` : ""}
         ${p.earned != null ? `<div><span>Investimentos renderam</span><span class="ok">${brl(p.earned)}</span></div>` : ""}
       </div>`}
@@ -89,19 +86,4 @@ function purchasesCard(t, p) {
       <div class="list mt6">${rows.map((r) => `<div><span class="l"><span class="find" data-find="${esc(niceName(r.desc))}">${esc(String(r.desc || "").split("|").at(-1).trim() || "—")}</span><small>${ddmm(r.d)} · ${esc(GROUP[r.cluster] || "Outros")}${r.src === "account" ? " · conta" : ""}</small></span><b class="nw">${brl(r.amt, 2)}</b></div>`).join("")}</div>
       ${buys.length > rows.length ? `<button class="lnk mt6" data-a="all-buys">mostrar todos (${buys.length}) ›</button>` : ""}
     </div>`;
-}
-
-// Shown while the target sits more than 10% under the average spend: a target that is always blown stops warning.
-function goalsCard(g, target, avg, n) {
-  if (!g || target >= avg * 0.9 || g.target <= target) return "";
-  return `<div class="card">
-    <div class="row"><div class="label">Meta realista</div><span class="chip bad">meta atual: ${kBRL(target)}</span></div>
-    <div class="muted mt6">Sua média é <b class="ink">${kBRL(avg)}</b> por ciclo e entram <b class="ink">${kBRL(g.income)}</b>. Uma meta sempre estourada deixa de avisar.</div>
-    <div class="split">
-      <div class="tile"><span class="label">Sugerida</span><b>${brl(g.target)}</b><span class="muted sm">90% do que entra</span></div>
-      <div class="tile"><span class="label">Sobra prevista</span><b class="${g.left >= 0 ? "ok" : "bad"}">${g.left >= 0 ? "+" : "−"}${brl(Math.abs(g.left))}</b><span class="muted sm">por ciclo</span></div>
-    </div>
-    <button class="btn" data-a="goals">Usar ${kBRL(g.target)} e os limites sugeridos</button>
-    <div class="muted sm mt6">Limites = a mediana de ${n} ciclos de cada grupo, na proporção da meta. Dá para editar um a um em Ajustes.</div>
-  </div>`;
 }

@@ -36,7 +36,7 @@ export function warningText(i, daysLeft) {
     const d = i.spent - i.from;
     return [`🏷️ <b>${esc(i.label)} ficou mais caro</b>`, `${brl(i.from, 2)} → <b>${brl(i.spent, 2)}</b> · +${brl(d, 2)} (${Math.round((d / i.from) * 100)}%)`, `cobrado em ${i.since.slice(8, 10)}/${i.since.slice(5, 7)} · ${brl(d * 12)} a mais por ano`].join("\n");
   }
-  if (i.kind === "target") return [`🔴 <b>O ciclo passou da meta</b>`, `<b>${brl(i.spent)}</b> de ${brl(i.target)} · +${brl(i.spent - i.target)}`, left(daysLeft)].join("\n");
+  if (i.kind === "target") return [`🔴 <b>O cartão passou da meta do ciclo</b>`, `<b>${brl(i.spent)}</b> de ${brl(i.target)} · +${brl(i.spent - i.target)}`, left(daysLeft)].join("\n");
   if (i.kind === "pace") return [`📈 <b>Gastos acima do ritmo</b>`, `<b>${brl(i.spent)}</b> até agora; o usual até aqui seria ${brl(i.expected)}`, `Nesse ritmo o ciclo fecha em ~${brl(i.projected)} (meta ${brl(i.target)})`, left(daysLeft)].join("\n");
   return [`⚠️ <b>${esc(i.label)} passou do limite</b>`, `<b>${brl(i.spent)}</b> de ${brl(i.limit)} · +${brl(i.spent - i.limit)}`, ...(i.trip ? [`inclui ${brl(i.trip)} da viagem`] : []), left(daysLeft)].join("\n");
 }

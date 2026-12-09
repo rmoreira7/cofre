@@ -23,7 +23,7 @@ export function weekSummary(v, start) {
   const m = v.month, p = v.pace;
   return {
     start, end, at: v.today, total: rows.reduce((s, r) => s + r.amt, 0), n: rows.filter((r) => r.amt > 0).length, groups, buys,
-    cycle: m?.month ? { spent: m.spent, target: m.target, daysLeft: m.daysLeft, over: m.over, pace: p ? paceLabel(p, brl) : null } : null,
+    cycle: m?.month ? { spent: m.spent, account: m.accountSpent || 0, target: m.target, daysLeft: m.daysLeft, over: m.over, pace: p ? paceLabel(p, brl) : null } : null,
   };
 }
 
@@ -48,6 +48,6 @@ export function weekLines(weeks, today) {
   if (top.length) L.push(`• ${top.join(" · ")}${rest.length ? ` · + ${brl(rest.reduce((s, g) => s + g.spent, 0))}` : ""}`);
   if (w.buys.length) L.push(`• maiores: ${w.buys.map((b) => `${esc(b.name)} ${brl(b.amount)}`).join(" · ")}`);
   const c = w.cycle;
-  if (c) L.push(`📊 <b>Ciclo</b> ${brl(c.spent)} de ${brl(c.target)}${c.pace ? ` · ${esc(c.pace)}` : ""} · ${c.daysLeft === 1 ? "falta 1 dia" : `faltam ${c.daysLeft} dias`}`);
+  if (c) L.push(`📊 <b>Ciclo</b> ${brl(c.spent)} de ${brl(c.target)} no cartão${c.account > 0 ? ` · Pix e conta ${brl(c.account)}` : ""}${c.pace ? ` · ${esc(c.pace)}` : ""} · ${c.daysLeft === 1 ? "falta 1 dia" : `faltam ${c.daysLeft} dias`}`);
   return L;
 }

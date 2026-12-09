@@ -9,7 +9,7 @@ const v = (today) => ({
   today,
   rows: [r("2026-11-16", "Ifd*Pizza", 80), r("2026-11-18", "Uber *Trip", 30, "trans"), r("2026-11-22", "Mp *Loja", 200, "shop"),
     r("2026-11-21", "Cinema", 40, "leis"), r("2026-11-15", "Antes", 999), r("2026-11-24", "Depois", 50), r("2026-11-17", "Velha", 70, "food", { hist: true })],
-  month: { month: "2026-12", spent: 4100, target: 7000, daysLeft: 29, over: false, clusters },
+  month: { month: "2026-12", spent: 4100, accountSpent: 900, target: 7000, daysLeft: 29, over: false, clusters },
   pace: { tone: "", early: false, delta: 0 },
 });
 
@@ -30,7 +30,7 @@ test("the Monday message opens with last week, then what falls due this week", (
   assert.match(L, /Semana passada<\/b> · <b>R\$ 350<\/b> em 4 compras/);
   assert.match(L, /• Compras R\$ 200 · Alimentação R\$ 80 · Lazer R\$ 40 · \+ R\$ 30/);
   assert.match(L, /maiores: Loja R\$ 200 · Pizza R\$ 80 · Cinema R\$ 40/);
-  assert.match(L, /Ciclo<\/b> R\$ 4\.100 de R\$ 7\.000 · no ritmo · faltam 29 dias/);
+  assert.match(L, /Ciclo<\/b> R\$ 4\.100 de R\$ 7\.000 no cartão · Pix e conta R\$ 900 · no ritmo · faltam 29 dias/);
   assert.doesNotMatch(L, /dados até/);
   // the phone last opened on Friday: the week is there, marked as partial
   assert.match(weekLines(weeksForPhone(v("2026-11-20")), "2026-11-23").join("\n"), /dados até 20\/11/);

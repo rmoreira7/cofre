@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closing, closingText } from "../src/lib/closing.js";
+import { closing, closingText, period } from "../src/lib/closing.js";
 import { monthView } from "../src/lib/spend.js";
 import { typicalBill } from "../src/lib/model.js";
 import { agenda } from "../src/lib/agenda.js";
@@ -22,7 +22,7 @@ test("closing: last period against the target and limits, income, measured earni
   assert.deepEqual(c.committed, { month: "2026-12", amount: 640 }, "the new cycle's own (open) bill");
   const t = closingText(c);
   assert.match(t, /Fechamento · nov\/26/);
-  assert.match(t, /🔴 <b>R\$ 900<\/b> de R\$ 700\nR\$ 200 acima da meta/);
+  assert.match(t, /🔴 <b>R\$ 900<\/b> de R\$ 700 no cartão\nR\$ 200 acima da meta/);
   assert.match(t, /• .* <b>R\$ \d+<\/b>  ⚠️ \+R\$ 70/);
   assert.match(t, /📈 Investimentos renderam R\$ 10/);
   assert.match(t, /🧾 A fatura deste ciclo \(\w+\) já tem R\$ \d+/);
@@ -52,4 +52,13 @@ test("closing in card-cycle mode: the cycle that just closed, by its closing dat
   const c = closing({ rows, income: [], month, cycles, target: 700, today });
   assert.deepEqual([c.id, c.start, c.end, c.spent, c.cycle], ["2026-11", "2026-10-27", "2026-11-26", 300, true]);
   assert.match(closingText(c), /ciclo 27\/10 → 26\/11/);
+});
+
+test("closing: the target is the card's; what left the accounts is reported beside it", () => {
+  const rows = [row("2026-11-05", 600, "food"), { ...row("2026-11-10", 900, "pix"), src: "account" }];
+  const c = period("2026-11", { rows, income: [], cycles: null, target: 700 });
+  assert.deepEqual([c.spent, c.accountSpent, c.total, c.over], [600, 900, 1500, false]);
+  assert.equal(c.groups.find((g) => g.id === "pix").spent, 900);
+  const t = closingText({ ...c, committed: null });
+  assert.match(t, /🟢 <b>R\$ 600<\/b> de R\$ 700 no cartão\nsobrou R\$ 100 da meta\nPix e conta: R\$ 900/);
 });

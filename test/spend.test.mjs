@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compileRules } from "../src/lib/categorize.js";
-import { spendRows, byMonth, sum, monthView, monthRange, clusterOf, CLUSTERS, isInternal, clusterTrends, suggestGoals } from "../src/lib/spend.js";
+import { spendRows, byMonth, sum, monthView, monthRange, clusterOf, CLUSTERS, isInternal, clusterTrends, limitsFor } from "../src/lib/spend.js";
 
 const rules = { format: "cofre-rules", v: 1, entities: { me: { banks: ["b1"] }, other: { banks: ["b2"] } }, entity_rules: {}, desc_rules: [], overrides: {}, learned: {} };
 const compiled = compileRules(rules);
@@ -33,16 +33,20 @@ test("byMonth and sum", () => {
 });
 
 test("monthView: allowance, over-limit clusters, 12-month history", () => {
-  const rows = [{ m: "2026-11", amt: 600, cluster: "pix" }, { m: "2026-11", amt: 400, cluster: "food" }, { m: "2026-01", amt: 10, cluster: "other" }];
+  // The target is the card's: the PIX counts in its group and in the total, never against the target.
+  const rows = [{ m: "2026-11", amt: 600, cluster: "pix", src: "account" }, { m: "2026-11", amt: 400, cluster: "food", src: "card" }, { m: "2026-01", amt: 10, cluster: "other", src: "card" }];
   const v = monthView(rows, { today: "2026-11-21", target: 7000 });
-  assert.equal(v.spent, 1000);
+  assert.equal(v.spent, 400);
+  assert.equal(v.accountSpent, 600);
+  assert.equal(v.total, 1000);
   assert.equal(v.daysLeft, 10);
-  assert.equal(v.perDay, 600);
+  assert.equal(v.perDay, 660);
+  assert.equal(v.history.at(-1).spent, 1000); // the history stays the total: Projeção's real pace
   assert.equal(v.clusters.find((c) => c.id === "pix").over, true);
   assert.equal(v.clusters.find((c) => c.id === "other"), undefined);
   assert.equal(v.history.length, 12);
   assert.equal(v.history[0].month, "2025-12");
-  const over = monthView([{ m: "2026-11", amt: 8000, cluster: "travel" }], { today: "2026-11-30", limits: { travel: 9000 } });
+  const over = monthView([{ m: "2026-11", amt: 8000, cluster: "travel", src: "card" }], { today: "2026-11-30", limits: { travel: 9000 } });
   assert.equal(over.over, true);
   assert.equal(over.perDay, 0);
   assert.equal(over.clusters[0].over, false);
@@ -77,7 +81,8 @@ test("card cycles: card rows follow their bill, account rows follow the closing 
   assert.deepEqual(rows.map((r) => [r.desc, r.cyc]), [["Late Oct buy", "2026-11"], ["Nov buy", "2026-11"], ["Pix A", "2026-10"], ["Pix B", "2026-11"]]);
   const v = monthView(rows, { today: "2026-11-23", cycles });
   assert.equal(v.month, "2026-11");
-  assert.equal(v.spent, 140);
+  assert.equal(v.spent, 120); // the card's two buys; Pix B (20) is beside the target
+  assert.equal(v.accountSpent, 20);
   assert.equal(v.end, "2026-11-26");
   assert.equal(v.daysLeft, 4);
 });
@@ -163,16 +168,14 @@ test("clusterTrends: per-group series over the given months, mean of all and of 
   assert.equal(t.shop.avg, 0);
 });
 
-test("suggestGoals: 90% of income to the R$ 500, limits scaled from the medians and adding up to the target", () => {
+
+test("limitsFor: each group's median scaled to the budget, to the R$ 50, adding up exactly", () => {
   const trends = Object.fromEntries(CLUSTERS.map((c) => [c.id, { avg: 0, median: 0 }]));
   Object.assign(trends, { travel: { avg: 5120, median: 5120 }, food: { avg: 2814, median: 2814 }, shop: { avg: 1363, median: 1363 }, pix: { avg: 1769, median: 1769 }, serv: { avg: 1409, median: 0 }, other: { avg: 999, median: 999 } });
-  const g = suggestGoals({ income: 13583, trends });
-  assert.equal(g.target, 12000);
-  assert.equal(g.left, 1583);
-  assert.equal(Object.values(g.limits).reduce((a, b) => a + b, 0), 12000);
-  assert.ok(!("other" in g.limits), "Outros has no limit");
-  assert.equal(g.limits.shop, Math.round((1363 * 12000) / 11066 / 50) * 50);
-  assert.ok(g.limits.travel > g.limits.food);
-  assert.equal(g.limits.serv, 0, "an outlier-driven mean does not set the limit");
-  assert.equal(suggestGoals({ income: 0, trends }), null);
+  const l = limitsFor(12000, trends);
+  assert.equal(Object.values(l).reduce((a, b) => a + b, 0), 12000);
+  assert.ok(!("other" in l), "Outros has no limit");
+  assert.equal(l.shop, Math.round((1363 * 12000) / 11066 / 50) * 50);
+  assert.ok(l.travel > l.food);
+  assert.equal(l.serv, 0, "an outlier-driven mean does not set the limit");
 });

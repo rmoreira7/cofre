@@ -1,7 +1,7 @@
 // The view: everything the screens show, derived from the vault's data once per data change. Pure (no DOM), so the
 // screens can be rendered against it in tests.
 import { compileRules } from "./categorize.js";
-import { spendRows, incomeRows, leftover, salaryForecast, monthView, byMonth, sum, monthRange, cardCycles, BANK_CODES, DEFAULT_TARGET, clusterTrends, suggestGoals } from "./spend.js";
+import { spendRows, incomeRows, leftover, salaryForecast, monthView, byMonth, sum, monthRange, cardCycles, BANK_CODES, DEFAULT_TARGET, clusterTrends } from "./spend.js";
 import { holdings, cards, maturities as maturityLadder, fgc, primaryEntity, alerts, installmentsAhead, billMonths } from "./model.js";
 import { daysBetween } from "./format.js";
 import { agenda, cashOf } from "./agenda.js";
@@ -38,12 +38,16 @@ export function buildView(data, today) {
   const salaryFrom = [...new Set(income.filter((r) => r.kind === "salary").map((r) => BANK_CODES[r.from] || `banco ${r.from}`))];
   const left = { now: leftover(income, rows, [month.month], key)[0], n: pastLeft.length, avg: { left: avg("regular"), salary: avg("salary"), other: avg("other"), spent: avg("spent"), oneOff: pastLeft.reduce((a, r) => a + r.oneOff, 0) }, history: pastLeft, salaryFrom };
   const trends = clusterTrends(m, last12);
-  const goals = suggestGoals({ income: pastLeft.length ? left.avg.left + left.avg.spent : 0, trends });
+  // The group limits cover card + accounts; the target only the card. What usually leaves the accounts per period
+  // (median of the last 12) bridges the two in Ajustes › Metas.
+  const acc = byMonth(rows, "cluster", "account", key);
+  const accSeries = last12.map((k) => sum(acc[k])).sort((a, b) => a - b), h = accSeries.length >> 1;
+  const accountUsual = !accSeries.length ? 0 : Math.round(accSeries.length % 2 ? accSeries[h] : (accSeries[h - 1] + accSeries[h]) / 2);
   // Wealth, maturities and the FGC check cover every connected account, the joint one (Itaú) included. Spending,
   // income and Projeção stay on the owner's accounts: the joint account's flows are the household's, not his.
   const wealth = holdings(snap, rules, null);
   const v = {
-    today, rows, mine, wealth, month, avg12, avgN, avg3, left, trends, goals,
+    today, rows, mine, wealth, month, avg12, avgN, avg3, left, trends, accountUsual,
     cards: cards(snap, rules, me, today),
     mat: maturityLadder(wealth, today),
     guarantee: fgc(wealth),

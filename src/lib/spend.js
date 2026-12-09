@@ -295,16 +295,6 @@ export function clusterTrends(byM, keys) {
   }));
 }
 
-// A target the income can pay for: 90% of the regular income, to the R$ 500. Group limits = each group's median
-// (one outlier cycle doesn't inflate it) scaled to that target, to the R$ 50; the rounding remainder goes to the
-// largest group so they add up exactly.
-export function suggestGoals({ income, trends }) {
-  if (!(income > 0)) return null;
-  const target = Math.round((income * 0.9) / 500) * 500;
-  const limits = limitsFor(target, trends);
-  return limits && { target, limits, income, left: income - target };
-}
-
 // The group limits for a given target: each group's median scaled to it (Ajustes › Recalcular pela mediana).
 export function limitsFor(target, trends) {
   const ids = CLUSTERS.filter((c) => c.limit !== null).map((c) => c.id);
@@ -321,7 +311,7 @@ export function monthView(rows, { today, target = DEFAULT_TARGET, limits = {}, c
   const month = cycles ? cycleOf(today, cycles) : today.slice(0, 7);
   const clusterMonths = byMonth(rows, "cluster", null, cycles ? "cyc" : "m");
   const now = clusterMonths[month] || {};
-  const spent = sum(now);
+  const total = sum(now);
   const [y, mo, day] = today.split("-").map(Number);
   const bounds = cycles ? cycleBounds(month, cycles) : null;
   const end = bounds ? addDays(bounds.end, -1) : `${month}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, "0")}`;
@@ -329,7 +319,6 @@ export function monthView(rows, { today, target = DEFAULT_TARGET, limits = {}, c
   const daysLeft = Math.round((Date.parse(end + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 864e5) + 1;
   const length = Math.round((Date.parse(end + "T12:00:00Z") - Date.parse(start + "T12:00:00Z")) / 864e5) + 1;
   void day;
-  const left = target - spent;
   const clusters = CLUSTERS.map((c) => {
     const limit = c.id in limits ? limits[c.id] : c.limit;
     const s = now[c.id] || 0;
@@ -345,7 +334,10 @@ export function monthView(rows, { today, target = DEFAULT_TARGET, limits = {}, c
   const ago = addMonths(month, -12);
   const card = (m) => rows.filter((r) => r.src === "card" && r[key] === m).reduce((a, r) => a + r.amt, 0);
   const yearAgo = histMonths.has(ago) || rows.some((r) => r[key] === ago) ? { month: ago, card: card(ago), cardNow: card(month) } : null;
-  return { month, start, end, length, cycle: Boolean(cycles), spent, target, left, over: spent > target, daysLeft, perDay: left > 0 ? left / daysLeft : 0, clusters, history, long, yearAgo };
+  // The target is the CARD's: `spent` is what the card took this period, and what left the accounts (PIX, boletos,
+  // debit) is shown beside it, never against it. `total` = both; `history` stays total (Projeção's real pace).
+  const spent = card(month), accountSpent = total - spent, left = target - spent;
+  return { month, start, end, length, cycle: Boolean(cycles), spent, total, accountSpent, target, left, over: spent > target, daysLeft, perDay: left > 0 ? left / daysLeft : 0, clusters, history, long, yearAgo };
 }
 
 function addDays(iso, n) {

@@ -11,7 +11,7 @@ const LIMITED = CLUSTERS.filter((c) => c.limit !== null);
 
 export function render(t, ctx) {
   const s = ctx.data.settings || {};
-  return `<div class="sec">Gastos</div>${spendCard(s, t.trends)}
+  return `<div class="sec">Gastos</div>${spendCard(s, t.trends, t.accountUsual || 0)}
     <div class="sec">Investimentos</div>${investCard(s)}`;
 }
 
@@ -33,20 +33,21 @@ export function bind(pane, t, ctx, { repaint }) {
     if (!b) return;
     if (b.dataset.mm) { await save({ monthMode: b.dataset.mm }); repaint(); return; }
     if (b.dataset.a === "median") {
-      const target = ctx.data.settings?.target ?? DEFAULT_TARGET, limits = limitsFor(target, t.trends);
+      // The limits cover every source: scale them to the card's target plus what usually leaves the accounts.
+      const target = (ctx.data.settings?.target ?? DEFAULT_TARGET) + (t.accountUsual || 0), limits = limitsFor(target, t.trends);
       if (limits) { await save({ limits: { ...(ctx.data.settings?.limits || {}), ...limits } }); repaint(); }
     }
   };
 }
 
-function spendCard(s, trends) {
+function spendCard(s, trends, accountUsual) {
   const lim = (c) => s.limits?.[c.id] ?? c.limit;
   return `<div class="card">
-    <label class="in row"><span>Meta por ${s.monthMode === "calendar" ? "mês" : "ciclo"} (R$)</span><input name="target" type="number" inputmode="numeric" min="0" step="100" value="${s.target ?? DEFAULT_TARGET}"></label>
+    <label class="in row"><span>Meta por ${s.monthMode === "calendar" ? "mês" : "ciclo"} (R$)<small class="block muted">só o cartão; Pix e conta ficam fora</small></span><input name="target" type="number" inputmode="numeric" min="0" step="100" value="${s.target ?? DEFAULT_TARGET}"></label>
     <div class="row field-row"><span>Mês de gastos</span><span class="seg mini-seg">${[["cycle", "Ciclo do cartão"], ["calendar", "Mês civil"]].map(([k, l]) => `<button data-mm="${k}" class="${(s.monthMode === "calendar" ? "calendar" : "cycle") === k ? "on" : ""}">${l}</button>`).join("")}</span></div>
     <div class="row mt10"><span class="label">Limites por grupo</span><span class="muted sm">${trends ? "mediana · " : ""}limite</span></div>
     ${LIMITED.map((c) => `<label class="limrow"><span>${esc(c.label)}</span><small>${trends ? brl(trends[c.id]?.median || 0) : ""}</small><input data-l="${c.id}" type="number" inputmode="numeric" min="0" step="10" value="${lim(c)}" aria-label="Limite ${esc(c.label)}"></label>`).join("")}
-    <div class="sumbar" data-sum></div>
+    <div class="sumbar" data-sum data-acc="${accountUsual}"></div>
     <div class="row mt10">${trends ? '<button class="lnk" data-a="median">Recalcular pela mediana</button>' : "<span></span>"}<span class="muted sm" data-saved="spend">salva ao sair do campo</span></div>
   </div>`;
 }
@@ -55,9 +56,11 @@ function paintSum(el) {
   const box = el.querySelector("[data-sum]");
   if (!box) return;
   const total = [...el.querySelectorAll("[data-l]")].reduce((a, i) => a + (Number(i.value) || 0), 0);
-  const target = Number(el.querySelector("[name=target]").value) || 0;
-  box.classList.toggle("warn", total !== target);
-  box.innerHTML = `<span>Soma dos limites ${brl(total)}</span><span>${total === target ? "= meta ✓" : `meta ${brl(target)} · ${total > target ? "+" : "−"}${brl(Math.abs(total - target))}`}</span>`;
+  // The limits cover card + accounts, so they add up to the card's target plus the usual Pix e conta, not the target.
+  const acc = Number(box.dataset.acc) || 0, target = (Number(el.querySelector("[name=target]").value) || 0) + acc;
+  const off = Math.abs(total - target) > 50; // limitsFor rounds each group to R$ 50
+  box.classList.toggle("warn", off);
+  box.innerHTML = `<span>Soma dos limites ${brl(total)}</span><span>${!off ? "= cartão + Pix e conta ✓" : `cartão + Pix e conta usual ${brl(target)} · ${total > target ? "+" : "−"}${brl(Math.abs(total - target))}`}</span>`;
 }
 
 function investCard(s) {

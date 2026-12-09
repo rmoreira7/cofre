@@ -5,7 +5,8 @@ import { brl } from "../src/lib/format.js";
 
 // Calendar months: in each of the last four, 600 on the 2nd and 400 on the 20th (60 % gone by day 10).
 const past = ["2026-07", "2026-08", "2026-09", "2026-10"];
-const rows = past.flatMap((m) => [{ d: `${m}-02`, m, amt: 600 }, { d: `${m}-20`, m, amt: 400 }]);
+// Plus a PIX on the 25th of each: it left an account, so it is outside the card's target and the curve ignores it.
+const rows = past.flatMap((m) => [{ d: `${m}-02`, m, amt: 600, src: "card" }, { d: `${m}-20`, m, amt: 400, src: "card" }, { d: `${m}-25`, m, amt: 900, src: "account" }]);
 const month = (spent, today) => ({ month: "2026-11", start: "2026-11-01", end: "2026-11-30", length: 30, daysLeft: 30 - Number(today.slice(8)) + 1, spent, target: 1000, over: spent > 1000,
   history: [...past, "2026-11"].map((m) => ({ month: m })) });
 
@@ -23,7 +24,8 @@ test("pace follows the usual curve, not a straight line", () => {
 
 test("the contas still to come before the close come out of the daily allowance", () => {
   const snapshot = { items: [{ label: "b", accounts: [{ transactions: [{ date: "2026-11-05", amount: -50, description: "Pago A" }] }] }] };
-  const monthly = [{ name: "A", day: 8, amount: 50, match: ["Pago A"] }, { name: "B", day: 25, amount: 100 }, { name: "C", day: 5, amount: 30 }];
+  // Only a conta charged on the card comes out of the card's allowance: D is paid from an account.
+  const monthly = [{ name: "A", day: 8, amount: 50, match: ["Pago A"], card: true }, { name: "B", day: 25, amount: 100, card: true }, { name: "C", day: 5, amount: 30, card: true }, { name: "D", day: 20, amount: 70 }];
   const renewals = [{ name: "R", date: "2026-11-28", amount: 40 }, { name: "Depois", date: "2026-12-10", amount: 99 }];
   const p = pace(month(500, "2026-11-10"), { rows, monthly, renewals, snapshot, today: "2026-11-10" });
   assert.deepEqual(p.committed.map((c) => c.name), ["B", "R"]);

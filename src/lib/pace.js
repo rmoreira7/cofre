@@ -25,7 +25,7 @@ export function pace(month, { rows, cycles = null, monthly = [], renewals = [], 
   for (const h of month.history.slice(0, -1).reverse()) {
     if (shares.length === PAST) break;
     const b = boundsOf(h.month, cycles);
-    const xs = rows.filter((r) => r[key] === h.month && !r.hist);
+    const xs = rows.filter((r) => r[key] === h.month && !r.hist && r.src === "card"); // the target is the card's
     const total = xs.reduce((a, r) => a + r.amt, 0);
     if (!b || total <= 0) continue;
     const len = daysBetween(b.start, b.end) + 1;
@@ -42,11 +42,11 @@ export function pace(month, { rows, cycles = null, monthly = [], renewals = [], 
   // renewals with a price, on their date.
   const committed = [];
   for (const m of nextMonthly(monthly, today, snapshot)) {
-    if (m.amount == null || m.due <= today || m.due > month.end || monthlyPaid(snapshot, m, m.due, records)) continue;
+    if (!m.card || m.amount == null || m.due <= today || m.due > month.end || monthlyPaid(snapshot, m, m.due, records)) continue;
     committed.push({ name: m.name, date: m.due, amount: m.amount });
   }
   for (const r of upcomingRenewals(renewals, today, daysBetween(today, month.end))) {
-    if (r.amount != null && r.date > today) committed.push({ name: r.name, date: r.date, amount: r.amount });
+    if (r.card !== false && r.amount != null && r.date > today) committed.push({ name: r.name, date: r.date, amount: r.amount });
   }
   committed.sort((a, b) => a.date.localeCompare(b.date));
   const committedTotal = committed.reduce((a, c) => a + c.amount, 0);
@@ -68,7 +68,7 @@ export function weekBudget(month, p, rows, { today, cycles = null }) {
   const key = cycles ? "cyc" : "m";
   const start = weekMonday(today) < month.start ? month.start : weekMonday(today);
   const sunday = addDays(weekMonday(today), 6), end = sunday > month.end ? month.end : sunday;
-  const spent = rows.filter((r) => r[key] === month.month && !r.hist && !r.ahead && r.d >= start && r.d <= today).reduce((a, r) => a + r.amt, 0);
+  const spent = rows.filter((r) => r[key] === month.month && r.src === "card" && !r.hist && !r.ahead && r.d >= start && r.d <= today).reduce((a, r) => a + r.amt, 0);
   const days = daysBetween(start, end) + 1, cycleDays = daysBetween(start, month.end) + 1;
   const freeAtStart = p.free + spent;
   if (freeAtStart <= 0) return { start, end, days, spent, over: true, by: -p.free };

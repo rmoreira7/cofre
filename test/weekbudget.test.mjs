@@ -4,12 +4,12 @@ import { weekBudget } from "../src/lib/pace.js";
 import { render } from "../src/screens/home/summary.js";
 
 const month = { month: "2026-12", start: "2026-11-26", end: "2026-12-25", spent: 2000, target: 7000 };
-const row = (d, amt, o = {}) => ({ d, amt, cyc: "2026-12", m: d.slice(0, 7), ...o });
+const row = (d, amt, o = {}) => ({ d, amt, cyc: "2026-12", m: d.slice(0, 7), src: "card", ...o });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} ≠ ${b}`);
 
 test("the week starts at the cycle's first day, its budget is that share of what was free, and its purchases spend it", () => {
   // Fri 27/11: the week is Thu 26 → Sun 29 (4 of the cycle's 30 days); 3000 free now, 600 spent this week → 3600 free at its start
-  const w = weekBudget(month, { free: 3000 }, [row("2026-11-26", 400), row("2026-11-27", 200), row("2026-11-20", 999, { cyc: "2026-11" }), row("2026-11-28", 50, { ahead: true })], { today: "2026-11-27", cycles: true });
+  const w = weekBudget(month, { free: 3000 }, [row("2026-11-26", 400), row("2026-11-27", 200), row("2026-11-20", 999, { cyc: "2026-11" }), row("2026-11-28", 50, { ahead: true }), row("2026-11-27", 300, { src: "account" })], { today: "2026-11-27", cycles: true });
   assert.deepEqual([w.start, w.end, w.days], ["2026-11-26", "2026-11-29", 4]);
   near(w.spent, 600);
   near(w.budget, (3600 * 4) / 30);

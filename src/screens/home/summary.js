@@ -54,14 +54,16 @@ function foundSummary(found) {
 
 function cycleSummary(v) {
   const m = v.month;
-  const p = m.target ? (m.spent / m.target) * 100 : 0;
+  const { spent, over } = m;
+  const p = m.target ? (spent / m.target) * 100 : 0;
   return `<button class="card tap-card sum-card" data-go="spend:cycle">
-      <div class="row"><div class="label">${m.cycle ? `Ciclo ${ddmm(m.start)} → ${ddmm(m.end)}` : `${MES[Number(m.month.slice(5)) - 1]}/${m.month.slice(2, 4)}`}</div><span class="chip${m.over ? " bad" : p > 80 ? " warn" : ""}">faltam ${m.daysLeft} ${m.daysLeft === 1 ? "dia" : "dias"}</span></div>
-      <div class="row mt6"><div class="hero-row"><span class="kpi">${brl(m.spent)}</span><span class="muted">de ${brl(m.target)}</span></div>${GO}</div>
-      <div class="track goal-track mt8"><div class="fill" style="width:${Math.min(100, p)}%;background:var(${m.over ? "--bad" : p > 80 ? "--warn" : "--brand"})"></div></div>
+      <div class="row"><div class="label">${m.cycle ? `Ciclo ${ddmm(m.start)} → ${ddmm(m.end)}` : `${MES[Number(m.month.slice(5)) - 1]}/${m.month.slice(2, 4)}`}</div><span class="chip${over ? " bad" : p > 80 ? " warn" : ""}">faltam ${m.daysLeft} ${m.daysLeft === 1 ? "dia" : "dias"}</span></div>
+      <div class="row mt6"><div class="hero-row"><span class="kpi">${brl(spent)}</span><span class="muted">de ${brl(m.target)} no cartão</span></div>${GO}</div>
+      <div class="track goal-track mt8"><div class="fill" style="width:${Math.min(100, p)}%;background:var(${over ? "--bad" : p > 80 ? "--warn" : "--brand"})"></div></div>
+      <div class="row mt8"><span class="muted">Pix e conta</span><b class="nw">${brl(m.accountSpent)}</b></div>
       ${v.pace ? `<div class="muted sm mt6"><b class="${v.pace.tone}">${paceLabel(v.pace, brl)}</b>${v.pace.committedTotal ? ` · ainda vêm ${brl(v.pace.committedTotal)} de contas` : ""}</div>` : ""}
       ${weekRow(v.week)}
-      <div class="to">${m.over ? `${brl(m.spent - m.target)} acima da meta` : `${brl(v.pace ? v.pace.perDay : m.perDay)}/dia livre até ${ddmm(m.end)}`} · Gastos › Ciclo</div>
+      <div class="to">${over ? `${brl(spent - m.target)} acima da meta do cartão` : `${brl(v.pace ? v.pace.perDay : m.perDay)}/dia livre no cartão até ${ddmm(m.end)}`} · Gastos › Ciclo</div>
     </button>`;
 }
 

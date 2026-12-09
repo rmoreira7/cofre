@@ -17,10 +17,11 @@ export function render(t) {
       <div class="row">
         <div class="ring"><svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="56" fill="none" stroke="var(--surface-2)" stroke-width="12"/>
           <circle cx="66" cy="66" r="56" fill="none" stroke="var(${v.over ? "--bad" : "--brand"})" stroke-width="12" stroke-linecap="round" transform="rotate(-90 66 66)" stroke-dasharray="${C * share} ${C}"/></svg>
-          <div class="c"><b>${brl(v.spent)}</b><span class="muted">de ${brl(v.target)}</span></div></div>
+          <div class="c"><b>${brl(v.spent)}</b><span class="muted">de ${brl(v.target)} no cartão</span></div></div>
         <div class="grow">
           <div class="label">Livre por dia</div><div class="kpi${p.free < 0 ? " bad" : ""}">${brl(p.perDay)}</div>
           <div class="muted mt6">${v.left >= 0 ? `Restam <b class="ink">${brl(v.left)}</b> até ${ddmm(v.end)}` : `Passou <b class="bad">${brl(-v.left)}</b> da meta`}</div>
+          ${v.accountSpent > 0 ? `<div class="muted sm mt6">fora da meta: Pix e conta <b class="ink">${brl(v.accountSpent)}</b></div>` : ""}
           ${(t.projects || []).filter((x) => x.open > 0).map((x) => `<div class="muted sm mt6">inclui ${brl(x.open)} da viagem ${esc(x.name)}</div>`).join("")}
           ${p.committedTotal ? `<div class="muted sm mt6">${p.free >= 0 ? "já tirando" : "e ainda vêm"} ${brl(p.committedTotal)} de contas</div>` : ""}
           ${p.projected ? `<div class="muted sm mt6">No ritmo de sempre, fecha em ~<b class="ink">${kBRL(p.projected)}</b></div>` : ""}
@@ -37,7 +38,7 @@ function paceCard(v, p) {
   const lines = p.committed.map((c) => `<div><span>${ddmm(c.date)} ${esc(c.name)}</span><span>${brl(c.amount)}</span></div>`).join("");
   return `<div class="card">
       <div class="label">Ritmo</div>
-      <div class="muted sm mt6">${p.early ? "Começo do ciclo: cedo para comparar." : `Até hoje você costuma ter gasto <b class="ink">${Math.round(p.share * 100)}%</b> do ciclo (${brl(p.expected)} da meta); gastou ${brl(v.spent)}.`}
+      <div class="muted sm mt6">${p.early ? "Começo do ciclo: cedo para comparar." : `Até hoje você costuma ter gasto <b class="ink">${Math.round(p.share * 100)}%</b> do ciclo (${brl(p.expected)} da meta); gastou ${brl(v.spent)} no cartão.`}
         ${p.usual ? `Base: ${p.usual} ciclos anteriores.` : "Sem 3 ciclos anteriores: ritmo linear."}</div>
       ${lines ? `<div class="label mt10">Ainda vêm até ${ddmm(v.end)}</div><div class="dlist">${lines}</div>` : ""}
     </div>`;

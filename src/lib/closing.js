@@ -28,7 +28,9 @@ export function period(prev, { rows, income, cycles, target, limits = {}, log = 
   const b = cycles ? cycleBounds(prev, cycles) : null;
   const start = b ? b.start : `${prev}-01`, end = b ? addDays(b.end, -1) : addDays(`${nextMonth(prev)}-01`, -1);
   const per = byMonth(rows, "cluster", null, key)[prev] || {};
-  const spent = sum(per);
+  const total = sum(per);
+  // Against the target: the card only (see monthView). Groups stay all-source.
+  const spent = rows.filter((r) => r.src === "card" && r[key] === prev).reduce((a, r) => a + r.amt, 0);
   const groups = CLUSTERS.map((c) => {
     const limit = c.id in limits ? limits[c.id] : c.limit, s = per[c.id] || 0;
     return { id: c.id, label: c.label, spent: s, limit, over: limit !== null && s > limit ? s - limit : 0 };
@@ -42,7 +44,7 @@ export function period(prev, { rows, income, cycles, target, limits = {}, log = 
     for (const [bank, v] of Object.entries(st.banks)) if (own.includes(bank)) earned += v;
   }
   return {
-    id: prev, start, end, cycle: Boolean(cycles), spent, target, over: spent > target,
+    id: prev, start, end, cycle: Boolean(cycles), spent, total, accountSpent: total - spent, target, over: spent > target,
     groups, overGroups: groups.filter((g) => g.over > 0),
     income: inc.income, salary: inc.salary, left: inc.left,
     earned: steps ? earned : null,
@@ -57,8 +59,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>]/g, (ch) => ({ "&": "&amp;", "<
 export const TOP_GROUPS = 5;
 export function closingText(c) {
   const L = [`📊 <b>Fechamento · ${label(c)}</b>`, ""];
-  L.push(`${c.over ? "🔴" : "🟢"} <b>${brl(c.spent)}</b> de ${brl(c.target)}`);
+  L.push(`${c.over ? "🔴" : "🟢"} <b>${brl(c.spent)}</b> de ${brl(c.target)} no cartão`);
   L.push(c.over ? `${brl(c.spent - c.target)} acima da meta` : `sobrou ${brl(c.target - c.spent)} da meta`);
+  if (c.accountSpent > 0) L.push(`Pix e conta: ${brl(c.accountSpent)}`);
   if (c.groups.length) {
     L.push("", "<b>Onde foi</b>");
     for (const g of c.groups.slice(0, TOP_GROUPS)) L.push(`• ${esc(g.label)} <b>${brl(g.spent)}</b>${g.over ? `  ⚠️ +${brl(g.over)}` : ""}`);
