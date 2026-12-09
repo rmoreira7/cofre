@@ -17,6 +17,27 @@ export function upcomingRenewals(list, today, within = 60) {
     .sort((a, b) => a.days - b.days);
 }
 
+// The monthly charges of a plan priced per month (`every: "month"`): `date` is when the PLAN renews (often a year
+// out), but it is charged every month on that day. One charge per month from today until the renewal, which keeps
+// its own line. `within` days at most; a 31 in a shorter month falls on its last day.
+export function renewalCharges(list, today, within = 60) {
+  const end = new Date(Date.parse(today + "T12:00:00Z") + within * 864e5).toISOString().slice(0, 10);
+  const out = [];
+  for (const r of list || []) {
+    if (r.every !== "month" || !(r.amount > 0)) continue;
+    const day = Number(r.date.slice(8, 10));
+    let [y, m] = today.split("-").map(Number);
+    for (;;) {
+      const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const d = `${y}-${String(m).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
+      if (d >= r.date || d > end) break;
+      if (d >= today) out.push({ ...r, date: d, days: daysBetween(today, d) });
+      if (++m > 12) { m = 1; y++; }
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
 // Monthly bills paid by hand (phone, internet, classes), from the rules file's `monthly`: [{ name, day: 1–31 | every:
 // days, amount?, match?: [text in the transaction's description], note? }]. `day`: due on that day of every month.
 // `every`: due that many days after the last matching payment, a Friday to Sunday moved to the Monday (a plan that renews from

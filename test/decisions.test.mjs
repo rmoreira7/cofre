@@ -178,3 +178,11 @@ test("a card conta the data never shows opens as Confirmar after its day, and yo
   assert.ok(shown({})[0].late, "no charge, no mark → late");
   assert.equal(shown(records).length, 0, "marked paid → gone from the next 30 days");
 });
+
+test("renewalCharges: a plan priced per month is charged on its day every month until it renews", async () => {
+  const { renewalCharges } = await import("../src/lib/decisions.js");
+  const list = [{ name: "Clube", date: "2027-07-30", amount: 42.65, every: "month" }, { name: "Anual", date: "2027-03-01", amount: 300, every: "year" }, { name: "Sem valor", date: "2027-01-10", every: "month" }];
+  assert.deepEqual(renewalCharges(list, "2026-12-09", 90).map((r) => r.date), ["2026-12-30", "2027-01-30", "2027-02-28"]);
+  assert.deepEqual(renewalCharges([{ name: "Fim", date: "2027-01-24", amount: 10, every: "month" }], "2026-12-09", 90).map((r) => r.date), ["2026-12-24"]);
+  assert.deepEqual(renewalCharges(list, "2026-12-31", 0), []);
+});

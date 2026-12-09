@@ -18,9 +18,11 @@ export const screen = {
   context(ctx) {
     const v = ctx.view();
     const p = ctx.data.rules.projection;
-    const target = ctx.data.settings?.target ?? PLAN_SPEND;
+    // The Gastos target is the card's; Projeção needs everything that goes out, so Meta = it + the usual Pix e conta.
+    const cardTarget = ctx.data.settings?.target ?? PLAN_SPEND, accountUsual = v.accountUsual || 0;
+    const target = Math.round((cardTarget + accountUsual) / 100) * 100;
     const realSpend = Math.round(v.avg12 / 100) * 100;
-    // Ritmo real = the average of the closed cycles; Meta = the Gastos target; Plano = the original simulation's spending.
+    // Ritmo real = the average of the closed cycles; Meta = card target + usual Pix e conta; Plano = the original simulation's spending.
     const planSpend = p.spend ?? PLAN_SPEND;
     const scns = [["real", "Ritmo real", realSpend], ["meta", target === planSpend ? "Meta = plano" : "Meta", target], ["plan", "Plano", planSpend]]
       .filter(([, , sp], i, all) => all.findIndex((x) => x[2] === sp) === i);
@@ -35,7 +37,7 @@ export const screen = {
     const series = (() => { const m = new Map(); for (const w of ctx.data.rules?.wealth || []) m.set(w.d, w); for (const w of ctx.data.wealthLog || []) m.set(w.d, w); return [...m.values()]; })();
     const [, label, spend] = scns.find((x) => x[0] === ui.scenario);
     const rr = reality(p, series, { spend, from: p.from, today: v.today });
-    return { v, p, target, realSpend, planSpend, scns, y0, y1, start, run, max, levels, hits, rr, label, spend };
+    return { v, p, target, cardTarget, accountUsual, realSpend, planSpend, scns, y0, y1, start, run, max, levels, hits, rr, label, spend };
   },
 };
 

@@ -2,7 +2,7 @@
 // already posted), the monthly bills paid by hand (with ✓ once the charge shows), renewals, maturities and the forecast
 // salary. Pure; Início shows the next 30 days of it and Início › Agenda up to 90.
 import { timeline } from "./model.js";
-import { nextMonthly, monthlyPaid, upcomingRenewals } from "./decisions.js";
+import { nextMonthly, monthlyPaid, upcomingRenewals, renewalCharges } from "./decisions.js";
 import { daysBetween } from "./format.js";
 
 const addMonths = (ym, n) => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
@@ -34,6 +34,8 @@ export function agenda({ cards = [], bills = [], mat, salary = [], monthly = [],
     out.push({ date: m.due, kind: "monthly", name: m.name, amount: -(paid?.amount ?? m.amount ?? 0), pay: true, approx: !paid, paid: paid?.date || null, card: Boolean(m.card), note: m.note });
   }
   for (const r of upcomingRenewals(renewals, today, days)) out.push({ date: r.date, kind: "renewal", name: `${r.name} renova`, amount: r.amount != null ? -r.amount : null, note: r.note || null });
+  // A plan priced per month is charged every month before it renews; on the card unless marked `card: false`.
+  for (const r of renewalCharges(renewals, today, days)) out.push({ date: r.date, kind: "monthly", name: r.name, amount: -r.amount, pay: true, approx: true, card: r.card !== false, plan: true });
   out.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
   // The checking balance after each line that moves it: unpaid bills and contas paid from the account go out, the
   // forecast salary comes in. A conta on the card moves nothing here (it leaves with that card's bill).

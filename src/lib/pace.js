@@ -4,7 +4,7 @@
 // the target. Plus what is already known to come before the close (contas do mês, renewals), so the daily allowance
 // is what is really free.
 import { cycleBounds } from "./spend.js";
-import { nextMonthly, monthlyPaid, upcomingRenewals } from "./decisions.js";
+import { nextMonthly, monthlyPaid, upcomingRenewals, renewalCharges } from "./decisions.js";
 import { daysBetween } from "./format.js";
 
 const PAST = 6, MIN_PAST = 3, NEAR = 0.05, EARLY = 0.2; // within 5 % of the target = on pace; no verdict in the first 20 %
@@ -47,6 +47,9 @@ export function pace(month, { rows, cycles = null, monthly = [], renewals = [], 
   }
   for (const r of upcomingRenewals(renewals, today, daysBetween(today, month.end))) {
     if (r.card !== false && r.amount != null && r.date > today) committed.push({ name: r.name, date: r.date, amount: r.amount });
+  }
+  for (const r of renewalCharges(renewals, today, daysBetween(today, month.end))) {
+    if (r.card !== false && r.date > today) committed.push({ name: r.name, date: r.date, amount: r.amount });
   }
   committed.sort((a, b) => a.date.localeCompare(b.date));
   const committedTotal = committed.reduce((a, c) => a + c.amount, 0);

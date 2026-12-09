@@ -5,10 +5,10 @@ import { assumptions, salaryAt } from "../../lib/projection.js";
 export const id = "assumptions";
 export const label = "Premissas";
 
-export const render = (t) => `${assumptionsCard(t.v, t.p, t.target)}
+export const render = (t) => `${assumptionsCard(t.v, t.p, t.target, t)}
     <div class="muted sm">${assumptions(t.p)} · parte de ${brl(t.start)} hoje</div>`;
 
-function assumptionsCard(v, p, target) {
+function assumptionsCard(v, p, target, t = {}) {
   const sal = salaryAt(p, v.today.slice(0, 7));
   const realSal = v.left?.n ? v.left.avg.salary : null;
   const inv = v.mine.banks.filter((b) => b.cdiAvg);
@@ -24,5 +24,6 @@ function assumptionsCard(v, p, target) {
       ${line(`Gasto / mês <span class="muted sm">(média ${v.avgN} meses)</span>`, target, v.avg12, (n) => brl(n), (r, a) => r <= a * 1.03)}
       ${line("Rendimento (% do CDI)", p.cdi_pct, realCdi, (n) => pct(n, 0), (r, a) => r >= a - 1)}
     </div>
+    ${t.accountUsual ? `<div class="muted sm mt6">Gasto da premissa = meta do cartão ${brl(t.cardTarget)} + Pix e conta usual ${brl(t.accountUsual)}.</div>` : ""}
   </div>`;
 }

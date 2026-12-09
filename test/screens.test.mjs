@@ -160,3 +160,11 @@ test("Histórico: a group far from its usual gets ▲/▼; a small gap does not"
   assert.equal(vsUsual(50, 100), null);
   assert.equal(vsUsual(500, 0), null);
 });
+test("Projeção: Meta = the card's target plus the usual Pix e conta, to the R$ 100", () => {
+  const base = ctx.view();
+  const c2 = { ...ctx, data: { ...data, settings: { ...(data.settings || {}), target: 7000 } }, view: () => ({ ...base, accountUsual: 1234 }) };
+  const t = projection.context(c2);
+  assert.deepEqual([t.cardTarget, t.accountUsual, t.target], [7000, 1234, 8200]);
+  if (t.scns.some((x) => x[0] === "meta")) assert.equal(t.scns.find((x) => x[0] === "meta")[2], 8200);
+  assert.match(projection.subs.find((x) => x.id === "assumptions").render(t, c2), /meta do cartão R\$ 7\.000 \+ Pix e conta usual R\$ 1\.234/);
+});
