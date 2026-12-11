@@ -38,7 +38,7 @@ export function inAccountCurrency(transactions, account) {
     return { ...t, amount: Math.sign(t.amount || v) * Math.abs(v), foreign: { amount: Math.abs(t.amount), currency: t.currencyCode } };
   });
 }
-const INV = ["id", "name", "issuer", "type", "subtype", "status", "balance", "amountOriginal", "rate", "rateType", "fixedAnnualRate", "dueDate", "purchaseDate", "issueDate", "taxes", "taxes2", "taxExempt", "quantity"];
+const INV = ["id", "name", "issuer", "type", "subtype", "status", "balance", "amountOriginal", "rate", "rateType", "fixedAnnualRate", "dueDate", "gracePeriodDate", "purchaseDate", "issueDate", "taxes", "taxes2", "taxExempt", "quantity"];
 
 export function slim(pulled) {
   return {
@@ -93,11 +93,16 @@ export function rateLabel(i) {
 }
 const fmtNum = (n) => Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
+// A CDB redeemable long before its due date (XP's "liquidez diária": carência of a day or so, due in months) is
+// reserve money, not a maturity. A carência a few days short of the due date is only a weekend adjustment.
+const DAILY_GAP_DAYS = 30;
+const dailyLiquid = (i) => Boolean(i.gracePeriodDate && i.dueDate && daysBetween(i.gracePeriodDate.slice(0, 10), i.dueDate.slice(0, 10)) > DAILY_GAP_DAYS);
+
 function positionsOf(it) {
-  const out = it.investments.map((i) => ({ bank: it.label, issuer: shortIssuer(i.issuer || i.name), name: i.name, subtype: i.subtype, balance: i.balance || 0, rate: rateLabel(i), cdi: i.rateType === "CDI" ? i.rate : null, due: i.dueDate ? i.dueDate.slice(0, 10) : null,
+  const out = it.investments.map((i) => ({ bank: it.label, ...(dailyLiquid(i) ? { liquid: true, label: `${i.subtype || "CDB"} ${shortIssuer(i.issuer || i.name)}` } : {}), issuer: shortIssuer(i.issuer || i.name), name: i.name, subtype: i.subtype, balance: i.balance || 0, rate: rateLabel(i), cdi: i.rateType === "CDI" ? i.rate : null, due: i.dueDate ? i.dueDate.slice(0, 10) : null,
     // for the receita of a maturity (src/lib/income.js maturityEarnings): invested, IR + IOF withheld, bought on
     orig: i.amountOriginal > 0 ? i.amountOriginal : null, tax: (i.taxes || 0) + (i.taxes2 || 0), bought: i.purchaseDate ? i.purchaseDate.slice(0, 10) : null, taxExempt: Boolean(i.taxExempt) }));
-  for (const a of it.accounts) for (const r of a.reserved || []) out.push({ bank: it.label, issuer: r.name, name: r.name, subtype: "RESERVED_BALANCE", balance: r.amount, rate: r.pct ? `${fmtNum(r.pct * 100)}% CDI` : "–", cdi: r.pct ? r.pct * 100 : null, due: null, liquid: true });
+  for (const a of it.accounts) for (const r of a.reserved || []) out.push({ bank: it.label, issuer: r.name, name: r.name, subtype: "RESERVED_BALANCE", balance: r.amount, rate: r.pct ? `${fmtNum(r.pct * 100)}% CDI` : "–", cdi: r.pct ? r.pct * 100 : null, due: null, liquid: true, label: "Cofrinho" });
   return out;
 }
 
@@ -202,7 +207,7 @@ export function maturities(h, today) {
   const concentrated = (bank, issuer) => issuers[bank] > 1 && share[`${bank}|${issuer}`] >= CONCENTRATION;
   const groups = new Map();
   for (const b of h.banks) for (const p of b.positions) {
-    if (!p.due || AUTO_RENEW.has(b.label)) continue;
+    if (!p.due || p.liquid || AUTO_RENEW.has(b.label)) continue;
     const k = `${p.due}|${b.label}|${p.issuer}`;
     const g = groups.get(k) || { due: p.due, bank: b.label, issuer: p.issuer, n: 0, balance: 0, rates: new Set(), joint: b.joint, parts: [] };
     g.n++; g.balance += p.balance; g.rates.add(p.rate);

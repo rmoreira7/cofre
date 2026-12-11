@@ -27,7 +27,7 @@ function wealthCard(mine, open) {
   const stack = mine.banks.filter((b) => b.total > 0).map((b) => `<div style="width:${(b.total / mine.total) * 100}%;background:${BANKS[b.label]?.color || "var(--ink-3)"}"></div>`).join("");
   const sub = (b) => [
     ...(b.foreign || []).map((f) => `${f.currency} ${money2(f.amount)}${f.brl ? "" : " · sem cotação"}`),
-    ...b.reserved.map((r) => `Cofrinho ${brl(r.balance)}`),
+    ...b.reserved.map((r) => `${r.label} ${brl(r.balance)}`),
   ].join(" · ");
   return `<div class="card">
       <div class="label">Patrimônio</div>
@@ -38,11 +38,12 @@ function wealthCard(mine, open) {
     </div>`;
 }
 
-// One bank's positions, the next to mature first; daily-liquidity money (no due date) at the end.
+// One bank's positions, the next to mature first; daily-liquidity money (no due date, or redeemable any day) at the end.
 function positionsCard(b) {
-  const list = [...b.positions].sort((x, y) => (x.due || "9999").localeCompare(y.due || "9999") || y.balance - x.balance);
+  const at = (p) => (p.liquid || !p.due ? "9999" : p.due);
+  const list = [...b.positions].sort((x, y) => at(x).localeCompare(at(y)) || y.balance - x.balance);
   return `<div class="card" data-positions>
       <div class="row"><div class="label">${esc(b.name)} · ${list.length} ${list.length === 1 ? "posição" : "posições"}</div><b>${mil(b.invested)}</b></div>
-      <div class="list mt6">${list.map((p) => `<div><span class="l">${esc(p.issuer)}<small>${esc(p.subtype || "")}${p.rate && p.rate !== "–" ? ` · ${esc(p.rate)}` : ""}${p.due ? ` · vence ${ddmm(p.due)}/${p.due.slice(2, 4)}` : " · liquidez diária"}</small></span><b>${brl(p.balance)}</b></div>`).join("")}</div>
+      <div class="list mt6">${list.map((p) => `<div><span class="l">${esc(p.issuer)}<small>${esc(p.subtype || "")}${p.rate && p.rate !== "–" ? ` · ${esc(p.rate)}` : ""}${p.due && !p.liquid ? ` · vence ${ddmm(p.due)}/${p.due.slice(2, 4)}` : " · liquidez diária"}</small></span><b>${brl(p.balance)}</b></div>`).join("")}</div>
     </div>`;
 }

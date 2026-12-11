@@ -30,6 +30,8 @@ const pulled = {
         { status: "ACTIVE", issuer: "BANCO GAMMA S.A.", balance: 100, rateType: "CDI", rate: 110, dueDate: "2027-01-10T00:00:00Z" },
         { status: "ACTIVE", issuer: "BRB S.A.", balance: 200, rateType: "CDI", rate: 109, dueDate: "2027-03-03T00:00:00Z" },
         { status: "ACTIVE", issuer: "BANCO DELTA S/A", balance: 100, fixedAnnualRate: 12, dueDate: "2026-12-01T00:00:00Z" },
+        { status: "ACTIVE", issuer: "BANCO ZETA S.A.", subtype: "CDB", balance: 70, rateType: "CDI", rate: 100.5, dueDate: "2027-05-24T00:00:00Z", gracePeriodDate: "2026-11-26T00:00:00Z" },
+        { status: "ACTIVE", issuer: "BANCO THETA S.A.", balance: 10, rateType: "CDI", rate: 110, dueDate: "2027-02-18T00:00:00Z", gracePeriodDate: "2027-02-14T00:00:00Z" },
         { status: "TOTAL_WITHDRAWAL", issuer: "OLD", balance: 0 },
       ] },
     { label: "mp", item: { status: "UPDATED" }, accounts: [{ id: "b", type: "BANK", balance: 0, transactions: [], bankData: { reservedBalances: [{ name: "Cofrinho", availableAmounts: [{ amount: 50, remuneration: { postFixedIndexerPercentage: 1.4 } }] }] } }], investments: [] },
@@ -40,13 +42,13 @@ const pulled = {
 
 test("holdings: per entity (joint never mixed in), or every entity with the joint banks tagged", () => {
   const s = slim(pulled);
-  assert.equal(s.items[0].investments.length, 4);
+  assert.equal(s.items[0].investments.length, 6);
   const h = holdings(s, rules, "me");
-  assert.equal(h.total, 1000 + 100 + 50);
+  assert.equal(h.total, 1080 + 100 + 50);
   assert.equal(holdings(s, rules, "mom").total, 999);
   assert.equal(h.banks.find((b) => b.label === "mp").reserved[0].rate, "140% CDI");
   const all = holdings(s, rules, null);
-  assert.equal(all.total, 1000 + 100 + 50 + 999);
+  assert.equal(all.total, 1080 + 100 + 50 + 999);
   assert.deepEqual(all.banks.map((b) => [b.label, b.joint]).sort(), [["itau", true], ["mp", false], ["xp", false]].sort());
 });
 
@@ -55,11 +57,14 @@ test("maturities: grouped, tagged, concentration and BRB", () => {
   assert.deepEqual(m.rows.map((r) => [r.due, r.issuer, r.n, r.tag]), [
     ["2026-12-01", "Delta", 1, null],
     ["2027-01-10", "Gamma", 2, "conc"],
+    ["2027-02-18", "Theta", 1, null],
     ["2027-03-03", "BRB", 1, "brb"],
   ]);
   assert.equal(m.brbLast, "2027-03-03");
-  assert.deepEqual(m.conc.map((c) => [c.issuer, c.share]), [["Gamma", 0.7]]);
-  assert.equal(m.liquid.length, 1);
+  assert.deepEqual(m.conc.map((c) => [c.issuer, c.share.toFixed(3)]), [["Gamma", (700 / 1080).toFixed(3)]]);
+  // A CDB redeemable from the day after purchase is reserve money (D+0), not a May/27 maturity; a carência a few
+  // days short of the due date (Theta) is a weekend shift and stays a maturity.
+  assert.deepEqual(m.liquid.map((p) => [p.label, p.balance]).sort(), [["CDB Zeta", 70], ["Cofrinho", 50]]);
 });
 
 test("openBill: forecast month charges minus early payments; installments ahead", async () => {
