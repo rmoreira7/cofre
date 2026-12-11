@@ -21,7 +21,9 @@ DENYLIST=/path/outside/repo/denylist.txt scripts/install-hooks.sh
 
 `watch/` runs once a day from `.github/workflows/watch.yml` (08:00 BRT). It pulls Pluggy with the same `src/lib`
 the app uses and sends the decisions that are due to a private Telegram chat: maturities at D-7/3/1/0 with the
-ladder's split, card bills at D-3/1, renewals (subscriptions, annual plans) at D-30/7/1/0, and a Monday message: last week's spending and the cycle (built on the phone, `src/lib/weekly.js`), what falls due
+ladder's split, a new fixed-income purchase that breaks a reinvestment rule (`src/lib/purchases.js`: under the CDB
+floor, an LCA/LCI at its CDB equivalent; BRB; an issuer ≥ 40% of that bank's fixed income; past the FGC limit; a term
+beyond the ladder's 48 months; once per purchase, never the joint account's), card bills at D-3/1, renewals (subscriptions, annual plans) at D-30/7/1/0, and a Monday message: last week's spending and the cycle (built on the phone, `src/lib/weekly.js`), what falls due
 this week, idle cash with its cost per business day, FGC, failed banks, expiring consents. Mid-cycle warnings (a group past its limit, the target passed, spending well
 above the usual pace) are built on the phone (`src/lib/warnings.js`) and sent once each per cycle. The renewal list is a private Actions secret (`COFRE_RENEWALS`)
 and a `renewals` list in the rules file, never in this repository.
@@ -45,7 +47,9 @@ writes its own `phone.enc` to a **secret gist** with a fine-grained token that h
 can touch no repository, so a leaked phone token can never change the code Pages serves. The watcher reads the gist
 (`COFRE_PHONE_GIST`) on every taps and daily run and edits each message whose decision changed on the phone. One
 writer per file: the watcher writes only `state.enc`, the phone only `phone.enc`. The key, the gist id and the
-token reach the phone inside the rules file (`sync`), never typed in.
+token reach the phone inside the rules file (`sync`), never typed in. `phone.enc` also carries the categories picked on
+the phone, which the laptop reads into its `user_overrides.json` (`finance/pluggy/pull_overrides.mjs`); the rules file
+can carry group `limits` set on the laptop, under any limit set on the phone (`limitsOf`).
 
 With `OPENAI_API_KEY` set, each maturity message gets a one- or two-sentence explanation (`watch/explain.mjs`,
 Responses API, `store: false`). OpenAI receives only that decision's facts as the rules computed them (issuer,

@@ -192,3 +192,11 @@ test("limitsOf: the phone's own limit, else the rules file's, else the default",
   assert.equal(v.clusters.find((c) => c.id === "leis").limit, 450);
   assert.equal(v.clusters.find((c) => c.id === "food").limit, 2000);
 });
+
+test("staleLimits: only a group over its limit in each of the last 3 periods, at its median rounded up", async () => {
+  const { staleLimits } = await import("../src/lib/spend.js");
+  const tr = (series) => ({ series, median: [...series].sort((a, b) => a - b)[series.length >> 1] });
+  const trends = { leis: tr([100, 480, 300, 520, 610]), food: tr([2500, 900, 2600, 2700, 2800]), shop: tr([600, 700, 100]) };
+  assert.deepEqual(staleLimits(trends, {}), { leis: 500, food: 2600 });
+  assert.deepEqual(staleLimits(trends, { leis: 600, food: 3000 }), {});
+});

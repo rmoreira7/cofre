@@ -1,6 +1,6 @@
 // Ajustes › Metas: the spending target and month mode, each group's limit, and the investment parameters (CDI,
 // CDB floor, idle-cash alert, the part of the Nubank reserve set apart for the card bill). Every field saves when it loses focus.
-import { CLUSTERS, DEFAULT_TARGET, limitsFor, limitsOf } from "../../lib/spend.js";
+import { CLUSTERS, DEFAULT_TARGET, limitsFor, limitsOf, staleLimits } from "../../lib/spend.js";
 import { brl, esc } from "../../lib/format.js";
 import { saveSettings } from "./common.js";
 
@@ -32,6 +32,7 @@ export function bind(pane, t, ctx, { repaint }) {
     const b = e.target.closest("button");
     if (!b) return;
     if (b.dataset.mm) { await save({ monthMode: b.dataset.mm }); repaint(); return; }
+    if (b.dataset.fix) { await save({ limits: { ...(ctx.data.settings?.limits || {}), [b.dataset.fix]: Number(b.dataset.v) } }); repaint(); return; }
     if (b.dataset.a === "median") {
       // The limits cover every source: scale them to the card's target plus what usually leaves the accounts.
       const target = (ctx.data.settings?.target ?? DEFAULT_TARGET) + (t.accountUsual || 0), limits = limitsFor(target, t.trends);
@@ -42,11 +43,13 @@ export function bind(pane, t, ctx, { repaint }) {
 
 function spendCard(s, limits, trends, accountUsual) {
   const lim = (c) => limits[c.id] ?? c.limit;
+  // Only the group that is always over moves (Recalcular moves every group).
+  const stale = staleLimits(trends, limits);
   return `<div class="card">
     <label class="in row"><span>Meta por ${s.monthMode === "calendar" ? "mês" : "ciclo"} (R$)<small class="block muted">só o cartão; Pix e conta ficam fora</small></span><input name="target" type="number" inputmode="numeric" min="0" step="100" value="${s.target ?? DEFAULT_TARGET}"></label>
     <div class="row field-row"><span>Mês de gastos</span><span class="seg mini-seg">${[["cycle", "Ciclo do cartão"], ["calendar", "Mês civil"]].map(([k, l]) => `<button data-mm="${k}" class="${(s.monthMode === "calendar" ? "calendar" : "cycle") === k ? "on" : ""}">${l}</button>`).join("")}</span></div>
     <div class="row mt10"><span class="label">Limites por grupo</span><span class="muted sm">${trends ? "mediana · " : ""}limite</span></div>
-    ${LIMITED.map((c) => `<label class="limrow"><span>${esc(c.label)}</span><small>${trends ? brl(trends[c.id]?.median || 0) : ""}</small><input data-l="${c.id}" type="number" inputmode="numeric" min="0" step="10" value="${lim(c)}" aria-label="Limite ${esc(c.label)}"></label>`).join("")}
+    ${LIMITED.map((c) => `<label class="limrow"><span>${esc(c.label)}</span><small>${trends ? brl(trends[c.id]?.median || 0) : ""}</small><input data-l="${c.id}" type="number" inputmode="numeric" min="0" step="10" value="${lim(c)}" aria-label="Limite ${esc(c.label)}"></label>${stale[c.id] ? `<div class="limfix">acima do limite nos últimos 3 ${s.monthMode === "calendar" ? "meses" : "ciclos"} · <button class="lnk" data-fix="${c.id}" data-v="${stale[c.id]}">usar ${brl(stale[c.id])}</button></div>` : ""}`).join("")}
     <div class="sumbar" data-sum data-acc="${accountUsual}"></div>
     <div class="row mt10">${trends ? '<button class="lnk" data-a="median">Recalcular pela mediana</button>' : "<span></span>"}<span class="muted sm" data-saved="spend">salva ao sair do campo</span></div>
   </div>`;

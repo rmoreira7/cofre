@@ -1,4 +1,5 @@
-// Daily run (.github/workflows/watch.yml): pull Pluggy, record any button taps, report how decided things turned out,
+// Daily run (.github/workflows/watch.yml): pull Pluggy, record any button taps, report how decided things turned out
+// and any new purchase that breaks a reinvestment rule,
 // send each decision due today as its own message with ✓ Feito / ⏰ Adiar buttons, and the Monday message (the past
 // week, this week, what is ahead).
 // Logs carry counts only, never amounts or names.
@@ -21,6 +22,7 @@ import { isNetworkError } from "./net.mjs";
 import { pullPhone } from "./phone.mjs";
 import { closingText } from "../src/lib/closing.js";
 import { pendingWarnings } from "../src/lib/warnings.js";
+import { purchaseChecks } from "../src/lib/purchases.js";
 
 const need = (k) => process.env[k] || (console.error(`missing ${k}`), process.exit(2));
 const dry = process.env.DRY_RUN === "1";
@@ -111,6 +113,9 @@ for (const [id, o] of out) {
   if (t) reports.push({ id, state: o.state, text: t }); // recorded once it is sent
   else state.reported[id] = o.state;
 }
+
+// New purchases that break a reinvestment rule (src/lib/purchases.js): once each, through the same once-only record.
+for (const p of purchaseChecks(snap, rules, { today })) if (!state.reported[p.id]) reports.push({ id: p.id, state: "sent", text: p.text });
 
 // 3 · what is due today, minus what was decided (unless its check failed) or snoozed
 const quiet = (id) => {

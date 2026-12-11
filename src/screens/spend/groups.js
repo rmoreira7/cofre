@@ -18,7 +18,7 @@ export function render(t, ctx) {
   const user = ctx.data.userOverrides || {};
   return `    <div class="card"><div class="row"><div class="label">Por grupo</div><div class="seg mini-seg" role="group" aria-label="Mostrar"><button data-m="now" class="${mode === "now" ? "on" : ""}">Ciclo</button><button data-m="avg" class="${mode === "avg" ? "on" : ""}">Média</button></div></div>
       <div class="row muted sm"><span>${mode === "now" ? "gasto no ciclo" : `média de ${avgN} ${v.cycle ? "ciclos" : "meses"}`} / limite</span><span>últimos ${avgN} · 3 vs ${avgN}</span></div>
-      ${[...v.clusters].sort((a, b) => (trends?.[b.id]?.avg || 0) - (trends?.[a.id]?.avg || 0)).map((c) => groupRow(c, trends?.[c.id], c.id === "travel" ? wiseHint(rows, v.cycle, avgN) : "", inPeriod, rows, user)).join("")}
+      ${[...v.clusters].sort((a, b) => (trends?.[b.id]?.avg || 0) - (trends?.[a.id]?.avg || 0)).map((c) => groupRow(c, trends?.[c.id], c.id === "travel" ? wiseHint(rows, v.cycle, avgN) : c.id === "other" ? otherHint(inPeriod) : "", inPeriod, rows, user)).join("")}
     </div>`;
 }
 
@@ -64,6 +64,16 @@ function wiseHint(rows, cycle, n) {
   return `Inclui envios para a Wise: ~${kBRL(per)} por ${cycle ? "ciclo" : "mês"}, contados no dia do Pix.`;
 }
 
+// What lands in Outros is a category no group takes (Pluggy's "Gaming", say) or none at all: name them, so each can
+// be moved to a group (tap the row, pick a category) instead of going unseen.
+function otherHint(inPeriod) {
+  const by = new Map();
+  for (const r of inPeriod.filter((r) => r.cluster === "other")) { const e = by.get(r.cat) || { n: 0, amt: 0 }; e.n++; e.amt += r.amt; by.set(r.cat, e); }
+  if (!by.size) return "";
+  const list = [...by].sort((a, b) => b[1].amt - a[1].amt).map(([cat, e]) => `${esc(cat === "Uncategorized" ? "sem categoria" : cat)} ${brl(e.amt)}${e.n > 1 ? ` (${e.n})` : ""}`);
+  return `Fora dos grupos: ${list.join(" · ")}. Toque para escolher a categoria de cada compra.`;
+}
+
 // The purchase's own text: no payment-method prefix, no NuPay suffix.
 const name = (desc) => desc.split("|").at(-1).replace(/^(Pagamento de (boleto|Pix QR Code)|Pix enviado|Compra no débito|Compra débito)\s*/i, "").replace(/\s+-?\s*NuPay\s*/i, " ").trim();
 
@@ -82,5 +92,5 @@ function purchases(list, all, user) {
     return `<div class="buy"><div class="l"><span>${esc(name(r.desc))}</span><small>${ddmm(r.d)} · ${r.src === "card" ? "cartão" : "conta"}${user[k] ? " · ajustado" : ""}</small></div>
       <div class="r"><b>${brl(r.amt, 2)}</b><select data-k="${esc(k)}" aria-label="Categoria">${categoryOptions(all, r.cat)}${user[k] ? '<option value="">↺ voltar ao automático</option>' : ""}</select></div></div>`;
   }).join("")}${sorted.length > shown.length ? `<button class="btn ghost" data-a="all">Mostrar todas (${sorted.length})</button>` : ""}</div>
-  <div class="muted sm-pad">Mudar a categoria vale para todas as compras desse estabelecimento, só neste aparelho. Exporte em Ajustes para levar ao notebook.</div>`;
+  <div class="muted sm-pad">Mudar a categoria vale para todas as compras desse estabelecimento, inclusive com o nome cortado de outro jeito, e vai para o notebook na próxima sincronização.</div>`;
 }

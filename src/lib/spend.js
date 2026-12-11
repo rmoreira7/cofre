@@ -303,6 +303,19 @@ export function limitsOf(rules, settings) {
   return { ...(rules?.limits || {}), ...(settings?.limits || {}) };
 }
 
+// A limit the spending passed in each of the last n closed periods no longer warns about anything. → { id: the
+// group's median rounded up to R$ 50 }, only where that is above the limit in force.
+export function staleLimits(trends, limits = {}, n = 3) {
+  const out = {};
+  for (const c of CLUSTERS) {
+    const lim = c.id in limits ? limits[c.id] : c.limit, t = trends?.[c.id];
+    if (lim === null || !t || t.series.length < n || !t.series.slice(-n).every((v) => v > lim)) continue;
+    const s = Math.ceil(t.median / 50) * 50;
+    if (s > lim) out[c.id] = s;
+  }
+  return out;
+}
+
 // The group limits for a given target: each group's median scaled to it (Ajustes › Recalcular pela mediana).
 export function limitsFor(target, trends) {
   const ids = CLUSTERS.filter((c) => c.limit !== null).map((c) => c.id);

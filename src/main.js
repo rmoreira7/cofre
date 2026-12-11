@@ -21,7 +21,7 @@ import * as investments from "./screens/investments/index.js";
 import * as projection from "./screens/projection/index.js";
 import * as settings from "./screens/settings/index.js";
 
-export const APP_VERSION = "0.45.0";
+export const APP_VERSION = "0.46.0";
 const AUTO_LOCK_MS = 5 * 60 * 1000;
 const SCREENS = { home, spend, investments, projection, settings };
 
@@ -54,6 +54,7 @@ const ctx = {
     const u = { ...(state.data.userOverrides || {}) };
     if (category) u[k] = category; else delete u[k];
     await ctx.save({ ...state.data, userOverrides: u });
+    syncDecisions({ force: true }); // the laptop reads them from the gist
   },
   lock,
   backup: (pass) => saving.then(() => sealBackup(state.data, pass)),
@@ -126,6 +127,8 @@ function syncDecisions({ force = false } = {}) {
       if (closing) lists.closing = closing;
       if (warnings) lists.warnings = warnings;
       if (week) lists.week = week; // the Monday message's spending lines (src/lib/weekly.js)
+      // The categories picked on the phone, for the laptop (finance/pluggy/pull_overrides.mjs → user_overrides.json).
+      if (state.data.userOverrides) lists.overrides = state.data.userOverrides;
       const h = canon({ ...m, ...lists });
       if (cfg.gist && cfg.token && h !== state.data.syncPushed) {
         await pushPhone({ gist: cfg.gist, token: cfg.token, key: cfg.key, value: { v: 1, ...m, ...lists } });

@@ -26,6 +26,29 @@ export function keys(desc) {
   return out;
 }
 
+// One place charged through different card terminals or cut at different lengths ("MEP*ESTADIO NILTON SAN",
+// "Meep*Estadio Nilton Sa"): the name after the terminal's "*", its first two words (one, when it is long). null for
+// a name with no "*". Matched only against a merchant someone tagged (the phone's picks, merchant_overrides), never
+// against the learned map, and only after the exact keys.
+export function looseKey(desc) {
+  const full = key(desc), i = full.indexOf("*");
+  if (i < 0) return null;
+  const words = full.slice(i + 1).replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return `*${words[0]} ${words[1]}`;
+  return words[0]?.length >= 6 ? `*${words[0]}` : null;
+}
+
+// map (merchant key → category) → (loose key → category), leaving out a loose key two merchants disagree on.
+function looseMap(map) {
+  const out = {}, clash = new Set();
+  for (const [k, v] of Object.entries(map || {})) {
+    const l = looseKey(k);
+    if (!l || clash.has(l)) continue;
+    if (out[l] && out[l] !== v) { delete out[l]; clash.add(l); } else out[l] = v;
+  }
+  return out;
+}
+
 export function lookup(desc, map) {
   for (const k of keys(desc)) if (Object.hasOwn(map, k)) return map[k];
   return null;
@@ -68,7 +91,8 @@ function genericRules(src, op, upper, pluggy) {
 // rules: output of compileRules(). src: "card" | "bank". entity: key of rules.entities.
 // User overrides (set on the phone) win over every rule; they are keyed by key(desc), the merchant.
 export function categorize({ src, op, desc, pluggy }, rules, learned, entity) {
-  const user = rules?.user?.[key(desc)];
+  const loose = looseKey(desc);
+  const user = rules?.user?.[key(desc)] || (loose && rules?.userLoose?.[loose]);
   if (user) return user;
   const upper = desc.toUpperCase();
   for (const r of rules?.entityRules[entity] || []) if (r.rx.test(upper)) return r.category;
@@ -76,6 +100,7 @@ export function categorize({ src, op, desc, pluggy }, rules, learned, entity) {
   return (
     genericRules(src, op, upper, pluggy) ||
     lookup(desc, rules?.overrides || {}) ||
+    (loose && rules?.overridesLoose?.[loose]) ||
     pluggy ||
     lookup(desc, learned || {}) ||
     (op === "PIX" || op === "TED" ? "PIX to people" : "Uncategorized")
@@ -139,7 +164,9 @@ export function compileRules(raw, user = {}) {
     entityRules: Object.fromEntries(Object.entries(raw.entity_rules || {}).map(([k, v]) => [k, v.map(one)])),
     descRules: (raw.desc_rules || []).map(one),
     overrides: raw.overrides,
+    overridesLoose: looseMap(raw.overrides),
     user: user || {},
+    userLoose: looseMap(user),
     learned: raw.learned,
     exportedAt: raw.exported_at,
   };

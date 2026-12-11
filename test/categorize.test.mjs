@@ -58,3 +58,21 @@ test("user overrides win over every rule, keyed by merchant", () => {
   assert.equal(categorize({ src: "card", op: "X", desc: "COFFEE SHOP 2/3", pluggy: "Shopping" }, r, {}, "a"), "Leisure");
   assert.equal(categorize({ src: "card", op: "X", desc: "other", pluggy: "Shopping" }, r, {}, "a"), "Shopping");
 });
+
+test("looseKey: the name after a card terminal's prefix, however it was cut", async () => {
+  const { looseKey } = await import("../src/lib/categorize.js");
+  assert.equal(looseKey("MEP*ESTADIO NILTON SAN"), "*estadio nilton");
+  assert.equal(looseKey("Meep*Estadio Nilton Sa"), "*estadio nilton");
+  assert.equal(looseKey("Mp *Mariadelourde 2/3"), "*mariadelourde");
+  assert.equal(looseKey("Uber* Trip"), null);
+  assert.equal(looseKey("Steamgames.Com"), null);
+});
+
+test("categorize: a tagged merchant also catches its other spellings; a clash between two tags matches neither", () => {
+  const c = compileRules({ ...raw, overrides: { "mep*estadio nilton san": "Leisure", "pag*joao silva": "A", "zz*joao silva x": "B" } }, { "ifd*ifood club": "Food delivery" });
+  const cat = (desc) => categorize({ src: "card", op: "X", desc, pluggy: "Shopping" }, c, {}, "a");
+  assert.equal(cat("Meep*Estadio Nilton Sa"), "Leisure");
+  assert.equal(cat("IFD*IFOOD CLUB SAO"), "Food delivery");
+  assert.equal(cat("Pg*Joao Silva"), "Shopping");
+  assert.equal(cat("Other Store"), "Shopping");
+});

@@ -96,10 +96,12 @@ const fmtNum = (n) => Number(n).toLocaleString("pt-BR", { maximumFractionDigits:
 // A CDB redeemable long before its due date (XP's "liquidez diária": carência of a day or so, due in months) is
 // reserve money, not a maturity. A carência a few days short of the due date is only a weekend adjustment.
 const DAILY_GAP_DAYS = 30;
-const dailyLiquid = (i) => Boolean(i.gracePeriodDate && i.dueDate && daysBetween(i.gracePeriodDate.slice(0, 10), i.dueDate.slice(0, 10)) > DAILY_GAP_DAYS);
+export const dailyLiquid = (i) => Boolean(i.gracePeriodDate && i.dueDate && daysBetween(i.gracePeriodDate.slice(0, 10), i.dueDate.slice(0, 10)) > DAILY_GAP_DAYS);
 
 function positionsOf(it) {
-  const out = it.investments.map((i) => ({ bank: it.label, ...(dailyLiquid(i) ? { liquid: true, label: `${i.subtype || "CDB"} ${shortIssuer(i.issuer || i.name)}` } : {}), issuer: shortIssuer(i.issuer || i.name), name: i.name, subtype: i.subtype, balance: i.balance || 0, rate: rateLabel(i), cdi: i.rateType === "CDI" ? i.rate : null, due: i.dueDate ? i.dueDate.slice(0, 10) : null,
+  // A bank whose whole fixed income is the daily reserve (Nubank's caixinhas: every one redeemable from day one) keeps
+  // its positions as positions: the bank itself is the reserve (lists.js RESERVE_BANKS), shown as one tile.
+  const out = it.investments.map((i) => ({ bank: it.label, ...(!AUTO_RENEW.has(it.label) && dailyLiquid(i) ? { liquid: true, label: `${i.subtype || "CDB"} ${shortIssuer(i.issuer || i.name)}` } : {}), issuer: shortIssuer(i.issuer || i.name), name: i.name, subtype: i.subtype, balance: i.balance || 0, rate: rateLabel(i), cdi: i.rateType === "CDI" ? i.rate : null, due: i.dueDate ? i.dueDate.slice(0, 10) : null,
     // for the receita of a maturity (src/lib/income.js maturityEarnings): invested, IR + IOF withheld, bought on
     orig: i.amountOriginal > 0 ? i.amountOriginal : null, tax: (i.taxes || 0) + (i.taxes2 || 0), bought: i.purchaseDate ? i.purchaseDate.slice(0, 10) : null, taxExempt: Boolean(i.taxExempt) }));
   for (const a of it.accounts) for (const r of a.reserved || []) out.push({ bank: it.label, issuer: r.name, name: r.name, subtype: "RESERVED_BALANCE", balance: r.amount, rate: r.pct ? `${fmtNum(r.pct * 100)}% CDI` : "–", cdi: r.pct ? r.pct * 100 : null, due: null, liquid: true, label: "Cofrinho" });
@@ -195,7 +197,7 @@ export function paidSince(snapshot, bank, card, from) {
 // Maturity ladder: positions grouped by (due date, issuer), with the reinvestment-rule tag.
 // Banks whose own daily-liquidity product carries a nominal due date it renews by itself (Nubank's): not a maturity
 // to act on, so it stays in the holdings but out of the ladder, the alerts and the next-event line.
-const AUTO_RENEW = new Set(["nubank"]);
+export const AUTO_RENEW = new Set(["nubank"]);
 
 export function maturities(h, today) {
     const share = {};

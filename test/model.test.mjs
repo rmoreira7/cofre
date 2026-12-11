@@ -211,3 +211,11 @@ test("a purchase in another currency counts what the card charged in reais; the 
   assert.equal(wise.amount, -55); // a credit stays a credit
   assert.equal(inAccountCurrency([{ amount: 20, currencyCode: "USD", amountInAccountCurrency: 20 }], { currencyCode: "USD" })[0].foreign, undefined);
 });
+
+test("holdings: Nubank's caixinhas stay positions of the reserve bank, not daily-liquidity rows", () => {
+  const nu = { label: "nubank", item: { status: "UPDATED" }, accounts: [{ id: "n", type: "BANK", balance: 0, transactions: [] }],
+    investments: [{ status: "ACTIVE", type: "FIXED_INCOME", subtype: "CDB", issuer: "NU FINANCEIRA S.A.", balance: 500, rateType: "CDI", rate: 100, dueDate: "2028-12-03T00:00:00Z", gracePeriodDate: "2026-12-04T00:00:00Z" }] };
+  const h = holdings(slim({ at: "", items: [nu] }), { entities: { me: { banks: ["nubank"] } } }, "me");
+  assert.equal(h.banks[0].count, 1);
+  assert.deepEqual(h.banks[0].reserved, []);
+});
