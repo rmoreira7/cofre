@@ -59,6 +59,9 @@ test("helpers", () => {
   // The 7k plan split + Saques R$ 300 (Rafael, 11-25). The phone keeps its own target and limits in Ajustes › Metas.
   assert.equal(CLUSTERS.reduce((a, c) => a + (c.limit || 0), 0), 7300);
   assert.equal(isInternal({ operationType: "X", description: "COMPRA CDB BANCO" }, "Shopping"), true);
+  assert.equal(isInternal({ operationType: "X", description: "IR - Vencimento CDB421 | CDB BANCO" }, "Proceeds interests and dividends"), true);
+  assert.equal(isInternal({ operationType: "X", description: "IR - Pgto Juros CDB624 | CDB BANCO" }, "Proceeds interests and dividends"), true);
+  assert.equal(isInternal({ operationType: "X", description: "IOF de compra internacional" }, "Tax on financial operations"), false);
 });
 
 test("card cycles: card rows follow their bill, account rows follow the closing dates", async () => {
