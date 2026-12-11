@@ -1,7 +1,7 @@
 // The view: everything the screens show, derived from the vault's data once per data change. Pure (no DOM), so the
 // screens can be rendered against it in tests.
 import { compileRules } from "./categorize.js";
-import { spendRows, incomeRows, leftover, salaryForecast, monthView, byMonth, sum, monthRange, cardCycles, BANK_CODES, DEFAULT_TARGET, clusterTrends } from "./spend.js";
+import { spendRows, incomeRows, leftover, salaryForecast, monthView, byMonth, sum, monthRange, cardCycles, BANK_CODES, DEFAULT_TARGET, clusterTrends, limitsOf } from "./spend.js";
 import { holdings, cards, maturities as maturityLadder, fgc, primaryEntity, alerts, installmentsAhead, billMonths } from "./model.js";
 import { daysBetween } from "./format.js";
 import { agenda, cashOf } from "./agenda.js";
@@ -22,7 +22,7 @@ export function buildView(data, today) {
   const cycles = s.monthMode === "calendar" ? null : cardCycles(snap, { rules, entity: me });
   const rows = spendRows(snap, { rules, compiled, entity: me, today, cycles });
   const mine = holdings(snap, rules, me);
-  const month = monthView(rows, { today, target: s.target ?? DEFAULT_TARGET, limits: s.limits || {}, cycles });
+  const month = monthView(rows, { today, target: s.target ?? DEFAULT_TARGET, limits: limitsOf(rules, s), cycles });
   const m = byMonth(rows, "cluster", null, cycles ? "cyc" : "m");
   const last12 = monthRange(month.history[0].month, month.history.at(-2).month);
   const last3 = last12.slice(-3);
@@ -60,7 +60,7 @@ export function buildView(data, today) {
   v.projects = projectsView(snap, rules, me, v.cards, today, snap.fx || {});
   v.history = monthlyHistory(mergeLog(rules?.invHistory, data.invLog), Object.fromEntries(v.income.banks.map((b) => [b.label, b.net])));
   v.alerts = alerts(v, { idleCash: s.idleCash ?? 5000, cdbMin: s.cdbMin ?? 110 });
-  const pOpts = { rows, income, cycles, target: s.target ?? DEFAULT_TARGET, limits: s.limits || {}, log: mergeLog(rules?.invHistory, data.invLog), own: mine.banks.map((b) => b.label) };
+  const pOpts = { rows, income, cycles, target: s.target ?? DEFAULT_TARGET, limits: limitsOf(rules, s), log: mergeLog(rules?.invHistory, data.invLog), own: mine.banks.map((b) => b.label) };
   v.closing = closing({ ...pOpts, month, bills: v.bills, today });
   // Gastos › Histórico: every past period on the chart, summarised like the month-end one.
   v.periods = Object.fromEntries((month.long || month.history).filter((h) => h.month !== month.month).map((h) => [h.month, { ...period(h.month, pOpts), cardOnly: Boolean(h.cardOnly) }]));

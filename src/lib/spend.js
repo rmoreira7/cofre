@@ -297,6 +297,12 @@ export function clusterTrends(byM, keys) {
   }));
 }
 
+// The limits in force: a group's own limit set on the phone (Ajustes › Metas), else the rules file's (set on the
+// laptop, limits.json), else the default above.
+export function limitsOf(rules, settings) {
+  return { ...(rules?.limits || {}), ...(settings?.limits || {}) };
+}
+
 // The group limits for a given target: each group's median scaled to it (Ajustes › Recalcular pela mediana).
 export function limitsFor(target, trends) {
   const ids = CLUSTERS.filter((c) => c.limit !== null).map((c) => c.id);

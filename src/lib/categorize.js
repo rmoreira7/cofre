@@ -101,6 +101,10 @@ export function parseRulesFile(text) {
     const ok = Array.isArray(raw.wealth) && raw.wealth.every((w) => /^\d{4}-\d{2}-\d{2}$/.test(w?.d) && w.banks && typeof w.banks === "object" && Object.values(w.banks).every(Number.isFinite));
     if (!ok) throw new Error("Histórico de patrimônio inválido.");
   }
+  if (raw.limits != null) {
+    const ok = raw.limits && typeof raw.limits === "object" && !Array.isArray(raw.limits) && Object.values(raw.limits).every((v) => Number.isFinite(v) && v >= 0);
+    if (!ok) throw new Error("Limites por grupo inválidos.");
+  }
   if (raw.renewals != null && !validRenewals(raw.renewals)) throw new Error("Lista de renovações inválida.");
   if (raw.monthly != null && !validMonthly(raw.monthly)) throw new Error("Lista de contas do mês inválida.");
   if (raw.projects != null && !validProjects(raw.projects)) throw new Error("Lista de projetos (viagens) inválida.");

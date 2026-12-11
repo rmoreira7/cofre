@@ -1,6 +1,6 @@
 // Ajustes › Metas: the spending target and month mode, each group's limit, and the investment parameters (CDI,
 // CDB floor, idle-cash alert, the part of the Nubank reserve set apart for the card bill). Every field saves when it loses focus.
-import { CLUSTERS, DEFAULT_TARGET, limitsFor } from "../../lib/spend.js";
+import { CLUSTERS, DEFAULT_TARGET, limitsFor, limitsOf } from "../../lib/spend.js";
 import { brl, esc } from "../../lib/format.js";
 import { saveSettings } from "./common.js";
 
@@ -11,7 +11,7 @@ const LIMITED = CLUSTERS.filter((c) => c.limit !== null);
 
 export function render(t, ctx) {
   const s = ctx.data.settings || {};
-  return `<div class="sec">Gastos</div>${spendCard(s, t.trends, t.accountUsual || 0)}
+  return `<div class="sec">Gastos</div>${spendCard(s, limitsOf(ctx.data.rules, s), t.trends, t.accountUsual || 0)}
     <div class="sec">Investimentos</div>${investCard(s)}`;
 }
 
@@ -40,8 +40,8 @@ export function bind(pane, t, ctx, { repaint }) {
   };
 }
 
-function spendCard(s, trends, accountUsual) {
-  const lim = (c) => s.limits?.[c.id] ?? c.limit;
+function spendCard(s, limits, trends, accountUsual) {
+  const lim = (c) => limits[c.id] ?? c.limit;
   return `<div class="card">
     <label class="in row"><span>Meta por ${s.monthMode === "calendar" ? "mês" : "ciclo"} (R$)<small class="block muted">só o cartão; Pix e conta ficam fora</small></span><input name="target" type="number" inputmode="numeric" min="0" step="100" value="${s.target ?? DEFAULT_TARGET}"></label>
     <div class="row field-row"><span>Mês de gastos</span><span class="seg mini-seg">${[["cycle", "Ciclo do cartão"], ["calendar", "Mês civil"]].map(([k, l]) => `<button data-mm="${k}" class="${(s.monthMode === "calendar" ? "calendar" : "cycle") === k ? "on" : ""}">${l}</button>`).join("")}</span></div>

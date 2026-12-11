@@ -41,6 +41,8 @@ test("parseRulesFile rejects foreign or broken files", () => {
   assert.throws(() => parseRulesFile(JSON.stringify({ ...raw, v: 2 })), /Versão/);
   assert.throws(() => parseRulesFile(JSON.stringify({ ...raw, desc_rules: [{ pattern: "(", category: "c" }] })), /padrão inválido/);
   assert.throws(() => parseRulesFile(JSON.stringify({ ...raw, learned: { a: 1 } })), /Mapa/);
+  assert.throws(() => parseRulesFile(JSON.stringify({ ...raw, limits: { leis: "450" } })), /Limites/);
+  assert.equal(parseRulesFile(JSON.stringify({ ...raw, limits: { leis: 450 } })).limits.leis, 450);
   assert.equal(parseRulesFile(JSON.stringify(raw)).v, 1);
 });
 

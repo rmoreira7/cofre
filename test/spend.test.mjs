@@ -182,3 +182,13 @@ test("limitsFor: each group's median scaled to the budget, to the R$ 50, adding 
   assert.ok(l.travel > l.food);
   assert.equal(l.serv, 0, "an outlier-driven mean does not set the limit");
 });
+
+test("limitsOf: the phone's own limit, else the rules file's, else the default", async () => {
+  const { limitsOf } = await import("../src/lib/spend.js");
+  assert.deepEqual(limitsOf({ limits: { leis: 450 } }, {}), { leis: 450 });
+  assert.deepEqual(limitsOf({ limits: { leis: 450 } }, { limits: { leis: 300, food: 1 } }), { leis: 300, food: 1 });
+  assert.deepEqual(limitsOf(null, null), {});
+  const v = monthView([], { today: "2026-12-11", limits: limitsOf({ limits: { leis: 450 } }, {}) });
+  assert.equal(v.clusters.find((c) => c.id === "leis").limit, 450);
+  assert.equal(v.clusters.find((c) => c.id === "food").limit, 2000);
+});
