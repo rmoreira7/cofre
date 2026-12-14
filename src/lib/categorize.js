@@ -3,6 +3,7 @@
 import { validRenewals, validMonthly } from "./decisions.js";
 import { validKey } from "./seal.js";
 import { validProjects } from "./projects.js";
+import { validBinance } from "./binance.js";
 
 export const RULES_FORMAT = "cofre-rules";
 export const RULES_VERSION = 1;
@@ -138,6 +139,7 @@ export function parseRulesFile(text) {
     const ok = s && validKey(s.key) && /^[\w.-]+\/[\w.-]+$/.test(s.repo || "") && (s.gist == null || (/^[0-9a-f]{20,40}$/.test(s.gist) && /^(github_pat_|ghp_)\w+$/.test(s.token || "")));
     if (!ok) throw new Error("Configuração de sincronização inválida.");
   }
+  if (raw.binance != null && !validBinance(raw.binance)) throw new Error("Chave da Binance inválida.");
   if (raw.invHistory != null) {
     const ok = Array.isArray(raw.invHistory) && raw.invHistory.every((e) => e?.v === 2 && /^\d{4}-\d{2}-\d{2}$/.test(e.d) && e.p && typeof e.p === "object"
       && Object.values(e.p).every((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1]) && typeof x[3] === "string"));

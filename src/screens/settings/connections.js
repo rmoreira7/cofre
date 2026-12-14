@@ -133,9 +133,10 @@ function connections(ctx, d) {
         <span class="chip ${chip[0]}">${esc(chip[1])}</span><i class="caret">›</i></button>
       ${open ? `<div class="conn-more"><span>item ${esc(mask(i.id))}</span><span><button class="lnk" data-a="conn-id" data-l="${esc(i.label)}">Trocar ID</button><button class="lnk bad" data-a="conn-rm" data-l="${esc(i.label)}">Remover</button></span></div>` : ""}</div>`;
   }).join("");
-  const free = Object.keys(BANKS).filter((k) => !creds.items.some((i) => i.label === k));
+  const free = Object.keys(BANKS).filter((k) => !BANKS[k].notPluggy && !creds.items.some((i) => i.label === k));
   return `<div class="card">
     ${rows}
+    ${binanceLine(d, status)}
     <div class="muted sm mt6">O Pluggy sincroniza cada banco ~1×/dia. Compras no cartão podem levar 1–2 dias para aparecer (mais no fim de semana).</div>
     <div class="muted mt6" data-p>${ctx.progress || ""}</div>
     <button class="btn" data-a="refresh">Atualizar agora</button>
@@ -204,4 +205,12 @@ function gcalCard(d) {
     <div class="field"><span>Última sincronização</span><span>${esc(last)}</span></div>
     <div class="row mt10"><button class="lnk" data-go="investments:maturities">Sincronizar em Vencimentos ›</button><button class="lnk bad" data-a="gcal-rm">Desligar</button></div>
   </div>`;
+}
+
+// Binance is not a Pluggy connection (its read-only key comes in the rules file): one line with its state.
+function binanceLine(d, status) {
+  if (!d.rules?.binance) return "";
+  const st = status.find((x) => x.label === "binance");
+  const text = !st ? "lida na próxima atualização" : st.error ? `falhou: ${esc(st.error)}` : st.collected ? `lida ${when(st.collected).text}` : "sem dados ainda";
+  return `<div class="muted sm mt6"><i class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${BANKS.binance.color}"></i> Binance (chave só de leitura, do arquivo de regras): ${text}</div>`;
 }

@@ -15,6 +15,8 @@ export const BANKS = {
   // balanceOnly: Meu Pluggy gives Wise's balances but not its card purchases (only currency conversions), so its
   // transactions are dropped; the money spent abroad stays counted when it leaves for Wise ("Sent abroad (Wise)").
   wise: { name: "Wise", color: "#9fe870", codes: [], balanceOnly: true },
+  // Not Pluggy: read on the phone with a read-only key (src/lib/binance.js); one CRYPTO account, in BRL.
+  binance: { name: "Binance", color: "#f0b90b", codes: [], notPluggy: true },
 };
 
 // Balances in another currency, in BRL with the rates the snapshot carries ({ USD: 5.9, … }). Unknown rate → 0, and
@@ -118,8 +120,10 @@ export function holdings(snapshot, rules, entity) {
     if (it.error || (entity !== null && owner !== entity)) continue;
     const positions = positionsOf(it);
     const invested = positions.reduce((a, p) => a + p.balance, 0);
-    const bankAcc = it.accounts.filter((a) => a.type !== "CREDIT");
+    // Crypto (Binance) counts in the total, but it is neither checking (no idle-cash decision) nor a position.
+    const bankAcc = it.accounts.filter((a) => a.type !== "CREDIT" && a.type !== "CRYPTO");
     const checking = bankAcc.reduce((a, x) => a + toBRL(x.balance || 0, x.currencyCode, snapshot.fx), 0);
+    const crypto = it.accounts.filter((a) => a.type === "CRYPTO").reduce((a, x) => a + toBRL(x.balance || 0, x.currencyCode, snapshot.fx), 0);
     const foreign = bankAcc.filter((x) => x.currencyCode && x.currencyCode !== "BRL" && x.balance).map((x) => ({ currency: x.currencyCode, amount: x.balance, brl: toBRL(x.balance, x.currencyCode, snapshot.fx) }));
     const cdi = positions.filter((p) => p.cdi);
     const cdiAvg = cdi.length ? cdi.reduce((a, p) => a + p.cdi * p.balance, 0) / cdi.reduce((a, p) => a + p.balance, 0) : null;
@@ -127,7 +131,7 @@ export function holdings(snapshot, rules, entity) {
     // The joint account's checking is the household's money (Rafael, 2026-12-14): he manages only its investments. It
     // stays out of his total and of the idle-cash decision; the FGC check still counts it (same issuer, same limit).
     const own = joint ? 0 : checking;
-    banks.push({ label: it.label, name: bankName(it.label), invested, checking: own, household: joint ? checking : 0, total: invested + own, positions, cdiAvg, count: positions.filter((p) => !p.liquid).length, reserved: positions.filter((p) => p.liquid), foreign, joint });
+    banks.push({ label: it.label, name: bankName(it.label), invested, checking: own, household: joint ? checking : 0, crypto, total: invested + own + crypto, positions, cdiAvg, count: positions.filter((p) => !p.liquid).length, reserved: positions.filter((p) => p.liquid), foreign, joint });
   }
   banks.sort((a, b) => b.total - a.total);
   return { total: banks.reduce((a, b) => a + b.total, 0), banks };

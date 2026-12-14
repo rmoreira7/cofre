@@ -1,6 +1,7 @@
 import { createVault, idbStorage, validPin, sealBackup, openBackup } from "./lib/vault.js";
 import { createBio } from "./lib/bio.js";
 import { createPluggy } from "./lib/pluggy.js";
+import { pullBinance } from "./lib/binance.js";
 import { DEFAULT_TARGET } from "./lib/spend.js";
 import { slim, holdings, primaryEntity, bankName, shouldAutoRefresh } from "./lib/model.js";
 import { localToday, daysBetween } from "./lib/format.js";
@@ -21,7 +22,7 @@ import * as investments from "./screens/investments/index.js";
 import * as projection from "./screens/projection/index.js";
 import * as settings from "./screens/settings/index.js";
 
-export const APP_VERSION = "0.47.1";
+export const APP_VERSION = "0.48.0";
 const AUTO_LOCK_MS = 5 * 60 * 1000;
 const SCREENS = { home, spend, investments, projection, settings };
 
@@ -201,6 +202,12 @@ async function refresh() {
     const failed = pulled.items.filter((i) => i.error);
     const prev = state.data.snapshot;
     const next = slim(pulled);
+    // Binance (read-only key from the rules file): one more item; a failure keeps the previous value, as a bank does.
+    const bk = state.data.rules?.binance;
+    if (bk) {
+      try { next.items.push(await pullBinance(bk)); }
+      catch (e) { next.items.push({ label: "binance", error: e.message, status: null }); failed.push({ label: "binance", error: e.message }); }
+    }
     next.fx = await rates(next, prev?.fx);
     next.cdi = await cdi(prev?.cdi);
     // A failed bank keeps its previous data instead of disappearing from the totals.

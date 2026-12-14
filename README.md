@@ -7,6 +7,9 @@ A personal finance PWA that runs entirely on the phone.
   data snapshot encrypted in IndexedDB (WebCrypto, PIN-derived key).
 - No framework, no runtime dependencies. Besides Pluggy, the phone calls two public APIs with nothing personal in
   the request: AwesomeAPI (currency codes, for foreign balances) and the Central Bank (today's CDI, for Rendimentos).
+- Binance, when the rules file carries a read-only key: the phone signs the request itself (WebCrypto HMAC) and adds the
+  wallets' total, in BRL at Binance's public BTC/BRL price, to Patrimônio. The watcher cannot (Binance refuses US
+  addresses, where GitHub's runners are).
 
 ## Leak gate
 
