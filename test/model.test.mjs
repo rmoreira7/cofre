@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shortIssuer, rateLabel, nextDue, holdings, maturities, slim } from "../src/lib/model.js";
+import { shortIssuer, rateLabel, nextDue, holdings, maturities, slim, alerts, fgc } from "../src/lib/model.js";
 
 test("shortIssuer", () => {
   assert.deepEqual(["ALFA S.A.- CREDITO", "BRB S.A.", "BANCO GAMMA S.A.", "NU FINANCEIRA S.A. - SCFI", "BANCO DELTA S/A", "EPSILON SA CREDITO"].map(shortIssuer),
@@ -45,10 +45,16 @@ test("holdings: per entity (joint never mixed in), or every entity with the join
   assert.equal(s.items[0].investments.length, 6);
   const h = holdings(s, rules, "me");
   assert.equal(h.total, 1080 + 100 + 50);
-  assert.equal(holdings(s, rules, "mom").total, 999);
+  // The joint account's checking is the household's: out of the total, kept apart as `household` (2026-12-14).
+  const mom = holdings(s, rules, "mom");
+  assert.equal(mom.total, 0);
+  assert.equal(mom.banks[0].household, 999);
+  assert.equal(mom.banks[0].checking, 0);
   assert.equal(h.banks.find((b) => b.label === "mp").reserved[0].rate, "140% CDI");
   const all = holdings(s, rules, null);
-  assert.equal(all.total, 1080 + 100 + 50 + 999);
+  assert.equal(all.total, 1080 + 100 + 50);
+  assert.equal(alerts({ wealth: all, mat: { rows: [] }, cards: [], today: "2026-11-23" }, { idleCash: 500 }).filter((a) => a.kind === "idle" && a.scope === "joint").length, 0);
+  assert.ok(fgc(all).issuers.some((e) => e.amount >= 999), "the FGC check still counts the joint checking");
   assert.deepEqual(all.banks.map((b) => [b.label, b.joint]).sort(), [["itau", true], ["mp", false], ["xp", false]].sort());
 });
 

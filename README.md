@@ -24,7 +24,7 @@ the app uses and sends the decisions that are due to a private Telegram chat: ma
 ladder's split, a new fixed-income purchase that breaks a reinvestment rule (`src/lib/purchases.js`: under the CDB
 floor, an LCA/LCI at its CDB equivalent; BRB; an issuer ≥ 40% of that bank's fixed income; past the FGC limit; a term
 beyond the ladder's 48 months; once per purchase, never the joint account's), card bills at D-3/1, renewals (subscriptions, annual plans) at D-30/7/1/0, and a Monday message: last week's spending and the cycle (built on the phone, `src/lib/weekly.js`), what falls due
-this week, idle cash with its cost per business day, FGC, failed banks, expiring consents. Mid-cycle warnings (a group past its limit, the target passed, spending well
+this week, idle cash with its cost per business day (own accounts only: a joint account's checking is the household's and stays out of the total), FGC, failed banks, expiring consents. Mid-cycle warnings (a group past its limit, the target passed, spending well
 above the usual pace) are built on the phone (`src/lib/warnings.js`) and sent once each per cycle. The renewal list is a private Actions secret (`COFRE_RENEWALS`)
 and a `renewals` list in the rules file, never in this repository.
 

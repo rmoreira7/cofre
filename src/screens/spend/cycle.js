@@ -17,7 +17,7 @@ export function render(t) {
       <div class="row">
         <div class="ring"><svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="56" fill="none" stroke="var(--surface-2)" stroke-width="12"/>
           <circle cx="66" cy="66" r="56" fill="none" stroke="var(${v.over ? "--bad" : "--brand"})" stroke-width="12" stroke-linecap="round" transform="rotate(-90 66 66)" stroke-dasharray="${C * share} ${C}"/></svg>
-          <div class="c"><b>${brl(v.spent)}</b><span class="muted">de ${brl(v.target)} no cartão</span></div></div>
+          <div class="c"><b>${brl(v.spent)}</b><span class="muted sm">de ${brl(v.target)}<br>no cartão</span></div></div>
         <div class="grow">
           <div class="label">Livre por dia</div><div class="kpi${p.free < 0 ? " bad" : ""}">${brl(p.perDay)}</div>
           <div class="muted mt6">${v.left >= 0 ? `Restam <b class="ink">${brl(v.left)}</b> até ${ddmm(v.end)}` : `Passou <b class="bad">${brl(-v.left)}</b> da meta`}</div>

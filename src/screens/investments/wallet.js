@@ -31,10 +31,11 @@ function wealthCard(mine, open) {
   ].join(" · ");
   return `<div class="card">
       <div class="label">Patrimônio</div>
-      <div class="big">${brl(mine.total)}</div>
+      <div class="big">${mil(mine.total)}</div>
       <div class="stack">${stack}</div>
       <div class="split">${big.map((b) => `<button class="tile tap${open === b.label ? " on" : ""}" data-bank="${b.label}" aria-expanded="${open === b.label}"><span class="muted"><i class="bankdot" style="background:${BANKS[b.label]?.color}"></i>${esc(b.name)}${b.joint ? ' <span class="chip joint chip-s">conjunta</span>' : ""}</span><b>${mil(b.total)}</b><span class="muted">${b.cdiAvg ? `~${pct(b.cdiAvg, 0)} CDI · ` : ""}${b.count} ${b.count === 1 ? "título" : "títulos"}</span></button>`).join("")}</div>
       ${small.length ? `<div class="list mt6">${small.map((b) => `<div><span class="l"><span><i class="bankdot" style="background:${BANKS[b.label]?.color || "var(--ink-3)"}"></i>${esc(b.name)}${b.joint ? ' <span class="chip joint chip-s">conjunta</span>' : ""}</span>${sub(b) ? `<small>${esc(sub(b))}</small>` : ""}</span><span class="muted">${brl(b.total, 2)}</span></div>`).join("")}</div>` : ""}
+      ${mine.banks.filter((b) => b.household > 0).map((b) => `<div class="muted sm mt6">Conta corrente do ${esc(b.name)} (${brl(b.household)}) fora do total: é da casa. Aqui entram só as aplicações.</div>`).join("")}
     </div>`;
 }
 

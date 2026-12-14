@@ -238,7 +238,10 @@ small.block{display:block;font-weight:400}
 .sub-tabs button.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
 [data-pane][hidden]{display:none}
 /* Início: summary rows that open a sub-tab */
-button.card.sum-card{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
+button.card.sum-card{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;position:relative;padding-right:34px}
+button.card.sum-card::after{content:"›";position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:22px;line-height:1;color:var(--ink-3)}
+.wk1{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+.wk1 .mini{flex:1;min-width:24px;height:5px;border-radius:3px;background:var(--surface-2);overflow:hidden}.wk1 .mini i{display:block;height:100%}
 .go{color:var(--ink-3);font-size:22px;line-height:1}
 .to{margin-top:6px;font-size:11.5px;font-weight:650;color:var(--brand)}
 .alert-card .tap{cursor:pointer}

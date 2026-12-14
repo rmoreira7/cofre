@@ -30,11 +30,28 @@ test("a full week mid-cycle, the last week cut at the close, and no room left", 
   assert.equal(none.by, 300);
 });
 
-test("Início shows the week under the cycle", () => {
+test("Início shows the week in one line under the cycle (v2)", () => {
   const v = { month: { ...month, cycle: true, daysLeft: 29 }, pace: { free: 3000, perDay: 100, tone: "", early: true, committedTotal: 0 },
     week: { start: "2026-11-30", end: "2026-12-06", days: 7, budget: 900, spent: 300, left: 600, after: { perWeek: 950, weeks: 3 } } };
   const html = render({ v: { ...v, cards: [], mat: { rows: [] }, wealth: { total: 0, banks: [] }, income: null, timeline: [], recurring: [], agenda: [], projects: [] }, board: { open: [] } });
-  assert.match(html, /Esta semana · seg 30 → dom 6/);
-  assert.match(html, /<b>R\$ 300<\/b> <span class="muted">de R\$ 900<\/span>/);
-  assert.match(html, /sobram <b class="ink">R\$ 600<\/b> até domingo · depois ~R\$ 950\/semana \(3 semanas\)/);
+  assert.match(html, /<div class="wk1"><span><b class="ink">Semana<\/b> R\$ 300 de R\$ 900<\/span>/);
+  assert.match(html, /sobram <b class="ink">R\$ 600<\/b>/);
+  assert.match(html, /Decisões<\/div><span class="muted sm">nenhuma aberta/, "an empty board still shows its card");
+});
+
+test("Início's 30 days: card charges become one line, what moves the accounts keeps its own", () => {
+  const v = { month: { ...month, cycle: true, daysLeft: 29 }, pace: null, week: null, cards: [], mat: { rows: [] }, wealth: { total: 0, banks: [] }, income: null, recurring: [], agenda: [], projects: [],
+    timeline: [
+      { date: "2026-12-15", kind: "monthly", name: "Clube A", amount: -46, card: true, approx: true },
+      { date: "2026-12-18", kind: "salary", amount: 4723, forecast: true },
+      { date: "2026-12-24", kind: "monthly", name: "Clube B", amount: -260, card: true, approx: true },
+      { date: "2027-01-01", kind: "monthly", name: "Plano C", amount: -17, card: true, approx: true },
+      { date: "2027-01-03", kind: "bill", name: "Nubank", amount: -4486, reserve: true },
+    ] };
+  const html = render({ v, board: { open: [] } });
+  assert.match(html, /3 cobranças no cartão até 01\/01<small>Clube B 260 · Clube A 46 · Plano C 17<\/small>/);
+  assert.match(html, /− ~R\$ 323/);
+  assert.match(html, /Salário/);
+  assert.match(html, /Nubank/);
+  assert.doesNotMatch(html, /no cartão: entra na fatura/);
 });

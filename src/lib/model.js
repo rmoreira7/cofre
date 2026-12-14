@@ -123,7 +123,11 @@ export function holdings(snapshot, rules, entity) {
     const foreign = bankAcc.filter((x) => x.currencyCode && x.currencyCode !== "BRL" && x.balance).map((x) => ({ currency: x.currencyCode, amount: x.balance, brl: toBRL(x.balance, x.currencyCode, snapshot.fx) }));
     const cdi = positions.filter((p) => p.cdi);
     const cdiAvg = cdi.length ? cdi.reduce((a, p) => a + p.cdi * p.balance, 0) / cdi.reduce((a, p) => a + p.balance, 0) : null;
-    banks.push({ label: it.label, name: bankName(it.label), invested, checking, total: invested + checking, positions, cdiAvg, count: positions.filter((p) => !p.liquid).length, reserved: positions.filter((p) => p.liquid), foreign, joint: Boolean(owner && primary && owner !== primary) });
+    const joint = Boolean(owner && primary && owner !== primary);
+    // The joint account's checking is the household's money (Rafael, 2026-12-14): he manages only its investments. It
+    // stays out of his total and of the idle-cash decision; the FGC check still counts it (same issuer, same limit).
+    const own = joint ? 0 : checking;
+    banks.push({ label: it.label, name: bankName(it.label), invested, checking: own, household: joint ? checking : 0, total: invested + own, positions, cdiAvg, count: positions.filter((p) => !p.liquid).length, reserved: positions.filter((p) => p.liquid), foreign, joint });
   }
   banks.sort((a, b) => b.total - a.total);
   return { total: banks.reduce((a, b) => a + b.total, 0), banks };
@@ -270,7 +274,7 @@ export function fgc(h) {
   };
   for (const b of h.banks) {
     for (const p of b.positions) if (FGC_SUBTYPES.has(p.subtype)) add(p.issuer, p.balance, b);
-    if (BANKS[b.label]?.fgc) add(shortIssuer(BANKS[b.label].fgc), b.checking, b);
+    if (BANKS[b.label]?.fgc) add(shortIssuer(BANKS[b.label].fgc), b.checking + (b.household || 0), b);
   }
   const issuers = [...by.values()].map((e) => ({ ...e, banks: [...e.banks], share: e.amount / FGC_LIMIT, over: e.amount > FGC_LIMIT })).sort((a, b) => b.amount - a.amount);
   return { issuers, total: issuers.reduce((a, e) => a + e.amount, 0), limit: FGC_LIMIT };
