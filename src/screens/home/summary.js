@@ -100,30 +100,16 @@ function billsSummary(v) {
 }
 
 
-// The next 30 days: what moves the accounts gets its own line; the small charges that only land on the card bill
-// become one line (they are paid with the bill). The whole list (30 or 90 days) is Início › Agenda.
-const SHOWN = 5;
-const onCard = (e) => e.card && !e.late && !e.paid && e.kind !== "bill";
+// The next 30 days, one line per item (the grouped card charges of 0.47.0 were rolled back, Rafael 2026-12-14); the
+// whole list (30 or 90 days) is Início › Agenda.
+const SHOWN = 7;
 function timelineCard(list) {
   if (!list?.length) return "";
   const pay = agendaTotals(list).pay;
-  const card = list.filter(onCard), rest = list.filter((e) => !onCard(e));
-  const rows = rest.map((e) => ({ date: e.date, html: agendaRow(e) }));
-  if (card.length > 1) rows.push({ date: card[0].date, html: cardRow(card) });
-  else if (card.length) rows.push({ date: card[0].date, html: agendaRow(card[0]) });
-  rows.sort((a, b) => a.date.localeCompare(b.date));
-  const shown = rows.slice(0, SHOWN), hidden = rows.slice(SHOWN).length;
   return `<button class="card tap-card sum-card" data-go="home:agenda">
     <div class="row"><div class="label">Próximos 30 dias</div><span class="muted sm">${pay ? `a pagar ${brl(pay)}` : "entra · sai · vence"}</span></div>
-    <div class="tl mt6">${shown.map((r) => r.html).join("")}</div>
-    ${hidden ? `<div class="muted sm">+ ${hidden} na Agenda</div>` : ""}</button>`;
-}
-
-function cardRow(list) {
-  const total = list.reduce((a, e) => a + Math.abs(e.amount || 0), 0);
-  const [, mo, d] = list[0].date.split("-"), last = list.at(-1).date;
-  const names = [...list].sort((a, b) => Math.abs(b.amount || 0) - Math.abs(a.amount || 0)).map((e) => `${esc(e.name)} ${Math.round(Math.abs(e.amount || 0))}`).join(" · ");
-  return `<div><span class="d"><b>${d}</b>${MES[Number(mo) - 1]}</span><i class="dot" style="background:var(--c-bills)"></i><span class="t">${list.length} cobranças no cartão até ${ddmm(last)}<small>${names}</small></span><span class="amt"><b>− ~${brl(total)}</b></span></div>`;
+    <div class="tl mt6">${list.slice(0, SHOWN).map(agendaRow).join("")}</div>
+    ${list.length > SHOWN ? `<div class="muted sm">+ ${list.length - SHOWN} na Agenda</div>` : ""}</button>`;
 }
 
 // This week against its own budget (src/lib/pace.js weekBudget), in one line at the foot of the cycle card.

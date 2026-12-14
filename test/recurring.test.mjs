@@ -68,3 +68,12 @@ test("a merchant padded with its city and country on some months is still the sa
   assert.equal(r.last, "2026-11-15");
   assert.deepEqual(r.match, ["CLUBE K"]);
 });
+
+test("a conta whose merchant renames the charge is still on the list: store word + price to the cent + account type", () => {
+  const xs = [row("2026-08-27", 9.99, "Google Cloud Abc"), row("2026-09-27", 9.99, "Google G1sk002m"), row("2026-10-27", 9.99, "Google One"), row("2026-11-25", 9.99, "Google Google*One 14m")];
+  assert.equal(recurring(xs, { today }).length, 1, "found when no list has it");
+  const lists = (m) => ({ monthly: [{ name: "Google One", day: 27, match: ["Google One"], card: true, ...m }] });
+  assert.deepEqual(recurring(xs, { today, lists: lists({ amount: 9.99 }) }), []);
+  assert.equal(recurring(xs, { today, lists: lists({ amount: 19.99 }) }).length, 1, "another price is another charge");
+  assert.equal(recurring(xs, { today, lists: lists({ amount: 9.99, card: false }) }).length, 1, "the account, not the card");
+});

@@ -38,20 +38,3 @@ test("Início shows the week in one line under the cycle (v2)", () => {
   assert.match(html, /sobram <b class="ink">R\$ 600<\/b>/);
   assert.match(html, /Decisões<\/div><span class="muted sm">nenhuma aberta/, "an empty board still shows its card");
 });
-
-test("Início's 30 days: card charges become one line, what moves the accounts keeps its own", () => {
-  const v = { month: { ...month, cycle: true, daysLeft: 29 }, pace: null, week: null, cards: [], mat: { rows: [] }, wealth: { total: 0, banks: [] }, income: null, recurring: [], agenda: [], projects: [],
-    timeline: [
-      { date: "2026-12-15", kind: "monthly", name: "Clube A", amount: -46, card: true, approx: true },
-      { date: "2026-12-18", kind: "salary", amount: 4723, forecast: true },
-      { date: "2026-12-24", kind: "monthly", name: "Clube B", amount: -260, card: true, approx: true },
-      { date: "2027-01-01", kind: "monthly", name: "Plano C", amount: -17, card: true, approx: true },
-      { date: "2027-01-03", kind: "bill", name: "Nubank", amount: -4486, reserve: true },
-    ] };
-  const html = render({ v, board: { open: [] } });
-  assert.match(html, /3 cobranças no cartão até 01\/01<small>Clube B 260 · Clube A 46 · Plano C 17<\/small>/);
-  assert.match(html, /− ~R\$ 323/);
-  assert.match(html, /Salário/);
-  assert.match(html, /Nubank/);
-  assert.doesNotMatch(html, /no cartão: entra na fatura/);
-});

@@ -18,15 +18,22 @@ export const recurringKey = (r) => `${r.src}:${merchant(r.desc).toLowerCase().re
 
 // Covered: a conta's match text is in the charge, or a renewal's name and the merchant contain one another (single
 // words would match too much: "clube" is in more than one plan).
-function covered(desc, lists) {
-  const d = String(desc || "").toLowerCase(), p = plain(merchant(desc));
+// A store word: the first word of the name, 5+ letters ("Google Google*One 14m" → "google").
+const storeWord = (s) => { const w = plain(niceName(s).split(/[\s.*]+/)[0]); return w.length >= 5 ? w : null; };
+
+function covered(r, lists) {
+  const desc = r.desc, d = String(desc || "").toLowerCase(), p = plain(merchant(desc));
   if ((lists.monthly || []).some((m) => (m.match || []).some((x) => d.includes(x.toLowerCase())))) return true;
+  // A merchant that renames its charge every few months (Google One: "G1sk002m", "One", "Google*One 14m") still is
+  // the conta on the list when the store word, the price to the cent and the account type agree, as the agenda does.
+  const w = storeWord(desc), c = (n) => Math.round(Math.abs(n) * 100);
+  if (w && (lists.monthly || []).some((m) => m.amount != null && c(m.amount) === c(r.amount) && Boolean(m.card) === Boolean(r.card) && storeWord(m.name) === w)) return true;
   return p.length >= 5 && (lists.renewals || []).some((r) => { const w = plain(r.name); return w.length >= 5 && (p.includes(w) || w.includes(p)); });
 }
 
 // rows: spendRows(). → [{ key, name, src, card, amount, day | every, match, last, n }], the most recent first.
 export function recurring(rows, { lists = {}, ignored = [], today }) {
-  return detect(rows, today).filter((r) => !ignored.includes(r.key) && !covered(r.desc, lists)).map(({ desc, cluster, raise, ...r }) => r);
+  return detect(rows, today).filter((r) => !ignored.includes(r.key) && !covered(r, lists)).map(({ desc, cluster, raise, ...r }) => r);
 }
 
 // Every charge that keeps coming back monthly, whatever list it is in (Gastos › Assinaturas).
