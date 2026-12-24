@@ -6,6 +6,7 @@ import { search, merchantText, topStores } from "../../lib/search.js";
 
 export const id = "search";
 export const label = "Buscar";
+export const pill = false; // the 🔍 in the title bar
 
 const FIRST = 30;
 let q = "", all = false;
@@ -16,7 +17,7 @@ const k = (n) => (n >= 1000 ? `${(n / 1000).toLocaleString("pt-BR", { maximumFra
 
 export function render(t) {
   return `<div class="card">
-      <label class="in"><span class="label">Buscar gastos</span><input type="search" data-q value="${esc(q)}" placeholder="ifood, uber, farmácia…" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
+      <label class="in"><span class="label">Buscar gastos</span><input type="search" data-q data-autofocus value="${esc(q)}" placeholder="ifood, uber, farmácia…" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
       <div class="muted xs">Procura no nome da loja, na categoria e no grupo. Todas as palavras precisam aparecer.</div>
     </div>
     <div data-results>${results(t)}</div>`;

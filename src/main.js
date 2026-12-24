@@ -22,7 +22,7 @@ import * as investments from "./screens/investments/index.js";
 import * as projection from "./screens/projection/index.js";
 import * as settings from "./screens/settings/index.js";
 
-export const APP_VERSION = "0.48.1";
+export const APP_VERSION = "0.49.0";
 const AUTO_LOCK_MS = 5 * 60 * 1000;
 const SCREENS = { home, spend, investments, projection, settings };
 
@@ -416,6 +416,7 @@ app.addEventListener("click", (e) => {
     sec.querySelectorAll("[data-sub]").forEach((b) => { b.classList.toggle("on", b.dataset.sub === id); b.setAttribute("aria-selected", b.dataset.sub === id); });
     sec.querySelectorAll("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== id; });
     window.scrollTo(0, 0);
+    sec.querySelector(`[data-pane="${id}"] [data-autofocus]`)?.focus({ preventScroll: true });
     return;
   }
   // A store name anywhere in Gastos opens Buscar with it.

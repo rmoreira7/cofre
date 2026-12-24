@@ -21,22 +21,25 @@ export const recurringKey = (r) => `${r.src}:${merchant(r.desc).toLowerCase().re
 // A store word: the first word of the name, 5+ letters ("Google Google*One 14m" → "google").
 const storeWord = (s) => { const w = plain(niceName(s).split(/[\s.*]+/)[0]); return w.length >= 5 ? w : null; };
 
-function covered(r, lists) {
-  const desc = r.desc, d = String(desc || "").toLowerCase(), p = plain(merchant(desc));
-  if ((lists.monthly || []).some((m) => (m.match || []).some((x) => d.includes(x.toLowerCase())))) return true;
+function isMonthly(m, r) {
+  if ((m.match || []).some((x) => String(r.desc || "").toLowerCase().includes(x.toLowerCase()))) return true;
   // A merchant that renames its charge every few months (Google One: "G1sk002m", "One", "Google*One 14m") still is
   // the conta on the list when the store word, the price to the cent and the account type agree, as the agenda does.
-  const w = storeWord(desc), c = (n) => Math.round(Math.abs(n) * 100);
-  if (w && (lists.monthly || []).some((m) => m.amount != null && c(m.amount) === c(r.amount) && Boolean(m.card) === Boolean(r.card) && storeWord(m.name) === w)) return true;
-  return p.length >= 5 && (lists.renewals || []).some((r) => { const w = plain(r.name); return w.length >= 5 && (p.includes(w) || w.includes(p)); });
+  const w = storeWord(r.desc), c = (n) => Math.round(Math.abs(n) * 100);
+  return Boolean(w && m.amount != null && c(m.amount) === c(r.amount) && Boolean(m.card) === Boolean(r.card) && storeWord(m.name) === w);
 }
+function isRenewal(x, r) {
+  const p = plain(merchant(r.desc)), w = plain(x.name);
+  return p.length >= 5 && w.length >= 5 && (p.includes(w) || w.includes(p));
+}
+const covered = (r, lists) => (lists.monthly || []).some((m) => isMonthly(m, r)) || (lists.renewals || []).some((x) => isRenewal(x, r));
 
 // rows: spendRows(). → [{ key, name, src, card, amount, day | every, match, last, n }], the most recent first.
 export function recurring(rows, { lists = {}, ignored = [], today }) {
   return detect(rows, today).filter((r) => !ignored.includes(r.key) && !covered(r, lists)).map(({ desc, cluster, raise, ...r }) => r);
 }
 
-// Every charge that keeps coming back monthly, whatever list it is in (Gastos › Assinaturas).
+// Every charge that keeps coming back monthly, whatever list it is in.
 // A merchant that renames its charge ("Netflix.Com" → "Netflix Entretenimento") splits into two groups too short to
 // count: what is left after the first pass is grouped again by the store's first word (5+ letters) and checked the same way.
 function detect(rows, today) {
@@ -88,11 +91,6 @@ function evaluate(key, xs, today) {
 }
 
 
-// Gastos › Assinaturas: what keeps costing every month or year. The charges found in the statements, plus the renewals
-// and contas do mês with a price that no charge accounts for yet (an annual plan, a bill paid by boleto). A renewal
-// that is a found charge lends it its date. Hidden (keys tapped away on the screen) are listed apart, out of the totals.
-// → { monthly: [...], yearly: [...], hidden: [...], perMonth, perYear }; each item
-// { key, name, amount, per: "month" | "year", src: "card" | "account" | "list", day?, renews?, days?, cluster? }.
 // A statement merchant as a person would name it: "Op P*fatura Op" → "Op", "Milhas Clube Milhas" → "Clube Milhas",
 // "Mp *Loja" → "Loja", "Uber *Trip" → "Uber", "Estorno de Loja - NuPay" → "Loja", "Google Youtube" → "YouTube".
 // Before a "*" is the store, unless it is a payment processor's code (then the store comes after it). A word that
@@ -118,30 +116,27 @@ export function niceName(desc) {
 }
 export const storeKey = (desc) => plain(niceName(desc));
 
-export function subscriptions(rows, { lists = {}, today, hidden = [] }) {
-  const found = detect(rows, today);
-  const hit = (desc, r) => { const p = plain(merchant(desc)), w = plain(r.name); return w.length >= 5 && p.length >= 5 && (p.includes(w) || w.includes(p)); };
-  const monthlyOut = found.map((f) => ({ key: f.key, name: niceName(f.name), amount: f.amount, per: "month", src: f.src, day: f.day ?? null, cluster: f.cluster, desc: f.desc, ...(f.raise && { raise: f.raise }) }));
-  const yearly = [];
-  for (const r of lists.renewals || []) {
-    const days = daysBetween(today, r.date);
-    const next = days >= 0 ? { renews: r.date, days } : {};
-    const m = monthlyOut.find((f) => hit(f.desc, r));
-    if (m) { Object.assign(m, next); continue; }
-    if (!(r.amount > 0)) continue;
-    (r.every === "year" ? yearly : monthlyOut).push({ key: `list:${plain(r.name)}`, name: r.name, amount: r.amount, per: r.every === "year" ? "year" : "month", src: "list", ...next });
-  }
-  for (const c of lists.monthly || []) {
-    if (!(c.amount > 0)) continue;
-    const d = (x) => String(x || "").toLowerCase();
-    if (found.some((f) => (c.match || []).some((x) => d(f.desc).includes(d(x))))) continue;
-    monthlyOut.push({ key: `list:${plain(c.name)}`, name: c.name, amount: c.amount, per: "month", src: "list", day: c.day ?? null });
-  }
-  monthlyOut.forEach((m) => delete m.desc);
-  const off = [...monthlyOut, ...yearly].filter((x) => hidden.includes(x.key));
-  const on = (xs) => xs.filter((x) => !hidden.includes(x.key));
-  const mo = on(monthlyOut).sort((a, b) => b.amount - a.amount);
-  const yr = on(yearly).sort((a, b) => (a.renews || "9").localeCompare(b.renews || "9"));
-  const perMonth = mo.reduce((s, m) => s + m.amount, 0) + yr.reduce((s, y) => s + y.amount / 12, 0);
-  return { monthly: mo, yearly: yr, hidden: off, perMonth, perYear: perMonth * 12 };
+// Ajustes › Contas: what keeps costing every month or year, added up. One item per row on that screen: each conta and
+// renewal that has a price (the last charge found for it, or the listed amount while there is none), plus the charges
+// found in no list and not ignored. The same charge never counts twice, so the total is the sum of the rows.
+// → { monthly, yearly, perMonth, perYear }; an item is { key, ref: "monthly:0" | "renewals:0" | "found", name, amount,
+// per: "month" | "year", src: "card" | "account" | "list", day?, renews?, days?, cluster?, raise? }.
+export function subscriptions(rows, { lists = {}, today, ignored = [] }) {
+  const found = detect(rows, today), taken = new Set(), monthly = [], yearly = [];
+  const charged = (f, ref) => ({ key: f.key, ref, name: niceName(f.name), amount: f.amount, per: "month", src: f.src, day: f.day ?? null, cluster: f.cluster, ...(f.raise && { raise: f.raise }) });
+  const add = (kind, x, i, is, extra) => {
+    const ref = `${kind}:${i}`, hits = found.filter((f) => is(x, f)), f = hits.find((h) => !taken.has(h));
+    hits.forEach((h) => taken.add(h));
+    if (f) { monthly.push({ ...charged(f, ref), ...extra }); return; }
+    if (hits.length || !(x.amount > 0)) return; // already counted on another row, or no price known
+    const year = x.every === "year";
+    (year ? yearly : monthly).push({ key: `list:${plain(x.name)}`, ref, name: x.name, amount: x.amount, per: year ? "year" : "month", src: "list", ...extra });
+  };
+  (lists.renewals || []).forEach((r, i) => { const days = daysBetween(today, r.date); add("renewals", r, i, isRenewal, days >= 0 ? { renews: r.date, days } : {}); });
+  (lists.monthly || []).forEach((m, i) => add("monthly", { ...m, every: null }, i, isMonthly, { day: m.day ?? null }));
+  for (const f of found) if (!taken.has(f) && !ignored.includes(f.key)) monthly.push(charged(f, "found"));
+  monthly.sort((a, b) => b.amount - a.amount);
+  yearly.sort((a, b) => (a.renews || "9").localeCompare(b.renews || "9"));
+  const perMonth = monthly.reduce((s, m) => s + m.amount, 0) + yearly.reduce((s, y) => s + y.amount / 12, 0);
+  return { monthly, yearly, perMonth, perYear: perMonth * 12 };
 }

@@ -17,9 +17,9 @@ export const screen = {
   head: (ctx) => `<div class="top"><div><h1>Ajustes</h1><div class="sub">Tudo fica neste aparelho · v${esc(ctx.version)}</div></div></div>`,
   context(ctx) {
     const d = ctx.data || {};
-    let trends = null, recurring = [];
-    try { if (d.rules && d.snapshot) ({ trends, recurring } = ctx.view()); } catch { trends = null; recurring = []; }
-    return { trends, recurring };
+    let trends = null, recurring = [], subscriptions = null;
+    try { if (d.rules && d.snapshot) ({ trends, recurring, subscriptions } = ctx.view()); } catch { trends = null; recurring = []; subscriptions = null; }
+    return { trends, recurring, subscriptions };
   },
 };
 

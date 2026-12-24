@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pace, paceLabel } from "../src/lib/pace.js";
+import { pace, paceCurve, paceLabel } from "../src/lib/pace.js";
 import { brl } from "../src/lib/format.js";
 
 // Calendar months: in each of the last four, 600 on the 2nd and 400 on the 20th (60 % gone by day 10).
@@ -20,6 +20,16 @@ test("pace follows the usual curve, not a straight line", () => {
   assert.ok(Math.abs(p.projected - 833.33) < 0.01);
   const hot = pace(month(800, "2026-11-10"), { rows, today: "2026-11-10" });
   assert.equal(hot.tone, "warn");
+});
+
+test("the curve agrees with the pace on every day, counts installments from day one and stops today", () => {
+  const today = "2026-11-10";
+  const now = [{ d: "2026-11-03", m: "2026-11", amt: 200, src: "card" }, { d: "2026-11-20", m: "2026-11", amt: 300, src: "card", inst: true }, { d: "2026-11-04", m: "2026-11", amt: 70, src: "account" }];
+  const c = paceCurve(month(500, today), { rows: [...rows, ...now], today });
+  assert.equal(c.length, 30);
+  assert.deepEqual([c[0].spent, c[2].spent, c[9].spent, c[10].spent], [300, 500, 500, null]);
+  assert.deepEqual([c[0].usual, c[1].usual, c[29].usual], [0, 600, 1000]);
+  for (const d of ["2026-11-08", today, "2026-11-22"]) assert.equal(c.find((x) => x.d === d).usual, pace(month(500, d), { rows, today: d }).expected);
 });
 
 test("the contas still to come before the close come out of the daily allowance", () => {

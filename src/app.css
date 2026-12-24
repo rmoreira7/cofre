@@ -11,6 +11,7 @@ body{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetic
 .top h1{font-size:22px;font-weight:700;letter-spacing:-.01em}
 .top .sub{font-size:12px;color:var(--ink-3)}
 .icon-btn{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;color:var(--ink-2)}
+.icon-btn.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
 .card{background:var(--surface);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);margin-bottom:12px;border:1px solid var(--line)}
 .label{font-size:12px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
 .big{font-size:34px;font-weight:750;letter-spacing:-.02em;margin:4px 0 2px}
@@ -31,10 +32,6 @@ body{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetic
 .list .l{display:flex;flex-direction:column}
 .list .l small{color:var(--ink-3);font-size:12px}
 .joint-card{border-color:color-mix(in srgb,var(--joint) 35%,var(--line))}
-.ring{display:grid;place-items:center;position:relative;width:132px;height:132px;flex:none}
-.ring svg{position:absolute;inset:0}
-.ring .c{text-align:center}
-.ring .c b{font-size:20px;display:block}
 .bar{margin:12px 0 2px}
 .bar .t{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:5px}
 .bar .t span:last-child{color:var(--ink-2)}
@@ -232,9 +229,9 @@ small.block{display:block;font-weight:400}
 .eq{margin-top:10px;padding:9px 11px;border-radius:11px;background:var(--brand-soft);font-size:12.5px;color:var(--ink)}
 .nw{white-space:nowrap}
 /* Sub-tabs: pills under the title, kept in view while scrolling */
-.sub-tabs{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;margin:0 -16px 10px;padding:6px 16px 8px;background:var(--bg);scrollbar-width:none}
+.sub-tabs{position:sticky;top:0;z-index:5;display:flex;gap:5px;overflow-x:auto;margin:0 -16px 10px;padding:6px 16px 8px;background:var(--bg);scrollbar-width:none}
 .sub-tabs::-webkit-scrollbar{display:none}
-.sub-tabs button{flex:none;font:inherit;font-size:13px;font-weight:650;padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer}
+.sub-tabs button{flex:none;font:inherit;font-size:13px;font-weight:650;padding:7px 11px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer}
 .sub-tabs button.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
 [data-pane][hidden]{display:none}
 /* Início: summary rows that open a sub-tab */
@@ -257,6 +254,9 @@ button.tile.tap.on{border-color:var(--brand)}
 .bill-bars button.sel i{opacity:1;outline:2px solid var(--ink);outline-offset:2px}
 .bill-bars button.sel{color:var(--ink);font-weight:700}
 .bill-bars button.over i{background:var(--bad)}.bill-bars button.under i{background:var(--ok)}.bill-bars button.dim i{opacity:.25}.bill-bars button.dim.sel i{opacity:.6}
+.bill-bars.pick i{background:var(--surface-2);border:1px solid var(--line);opacity:1}.bill-bars.pick .sel i{background:var(--brand);border-color:var(--brand);outline:0}
+.curve{display:block;width:100%;height:auto;margin-top:10px}.curve text{font-size:11px;fill:var(--ink-3)}
+.ckey{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-2);margin-top:6px}.ckey i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .pl{display:inline-block;font-size:11px;font-weight:650;color:var(--ink-2);background:var(--surface-2);border-radius:6px;padding:1px 6px}
 /* Rendimentos: measured vs estimated per month */
 .hist-bars{display:flex;align-items:flex-end;gap:14px;height:112px;margin-top:12px;padding:0 4px}

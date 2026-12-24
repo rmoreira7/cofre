@@ -1,5 +1,5 @@
 // Mid-cycle warnings for Telegram: a group past its limit, the cycle past its target, spending well above the usual
-// pace, or a subscription charged at a higher price this cycle (Gastos › Assinaturas). Built on the phone (the watcher has no categorization rules), sent once each per cycle by watch/run.mjs.
+// pace, or a subscription charged at a higher price this cycle (Ajustes › Contas). Built on the phone (the watcher has no categorization rules), sent once each per cycle by watch/run.mjs.
 import { brl } from "./format.js";
 
 const PACE_OVER = 1.1; // projected at least 10 % over the target

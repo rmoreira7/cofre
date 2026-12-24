@@ -16,25 +16,48 @@ function boundsOf(label, cycles) {
   return { start: `${label}-01`, end: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
 }
 
+// The last six closed periods with card spending: their first day, length, rows and total. The target is the card's.
+function pastPeriods(month, rows, cycles) {
+  const key = cycles ? "cyc" : "m", out = [];
+  for (const h of month.history.slice(0, -1).reverse()) {
+    if (out.length === PAST) break;
+    const b = boundsOf(h.month, cycles);
+    const xs = rows.filter((r) => r[key] === h.month && !r.hist && r.src === "card");
+    const total = xs.reduce((a, r) => a + r.amt, 0);
+    if (!b || total <= 0) continue;
+    out.push({ start: b.start, len: daysBetween(b.start, b.end) + 1, xs, total });
+  }
+  return out;
+}
+// The share of a period's spending usually gone when `elapsed` (0–1) of it has passed; a straight line without 3 periods.
+// Installments are on the bill from the cycle's start (the current one counts them up front too).
+function usualShare(past, elapsed) {
+  if (past.length < MIN_PAST) return elapsed;
+  return Math.min(1, Math.max(0, median(past.map(({ start, len, xs, total }) => {
+    const cut = addDays(start, Math.round(elapsed * len) - 1);
+    return xs.filter((r) => r.d <= cut || r.inst).reduce((a, r) => a + r.amt, 0) / total;
+  }))));
+}
+
+// Gastos › Ciclo's chart, one point per day of the period: the card spending so far (null after today) and what it
+// would be on the way to closing on the target, with the shape of the usual periods.
+// → [{ d, usual, spent }]; on today's point usual = pace().expected and spent = month.spent.
+export function paceCurve(month, { rows, cycles = null, today }) {
+  const key = cycles ? "cyc" : "m", past = pastPeriods(month, rows, cycles);
+  const now = rows.filter((r) => r[key] === month.month && !r.hist && r.src === "card");
+  return Array.from({ length: month.length }, (_, i) => {
+    const d = addDays(month.start, i);
+    const spent = d > today ? null : d === today ? month.spent : now.filter((r) => r.d <= d || r.inst).reduce((a, r) => a + r.amt, 0);
+    return { d, usual: month.target * usualShare(past, Math.min(1, (i + 1) / month.length)), spent };
+  });
+}
+
 // month: monthView(). → { share, usual (past cycles used), expected, delta, projected, committed: [{ name, date, amount }],
 // committedTotal, free, perDay, tone }
 export function pace(month, { rows, cycles = null, monthly = [], renewals = [], snapshot = null, records = null, today }) {
-  const key = cycles ? "cyc" : "m";
   const elapsed = Math.min(1, (daysBetween(month.start, today) + 1) / month.length);
-  const shares = [];
-  for (const h of month.history.slice(0, -1).reverse()) {
-    if (shares.length === PAST) break;
-    const b = boundsOf(h.month, cycles);
-    const xs = rows.filter((r) => r[key] === h.month && !r.hist && r.src === "card"); // the target is the card's
-    const total = xs.reduce((a, r) => a + r.amt, 0);
-    if (!b || total <= 0) continue;
-    const len = daysBetween(b.start, b.end) + 1;
-    const cut = addDays(b.start, Math.round(elapsed * len) - 1);
-    // Installments are on the bill from the cycle's start (the current one counts them up front too).
-    shares.push(xs.filter((r) => r.d <= cut || r.inst).reduce((a, r) => a + r.amt, 0) / total);
-  }
-  const usual = shares.length >= MIN_PAST;
-  const share = usual ? Math.min(1, Math.max(0, median(shares))) : elapsed;
+  const past = pastPeriods(month, rows, cycles), usual = past.length >= MIN_PAST;
+  const share = usualShare(past, elapsed);
   const expected = month.target * share, delta = month.spent - expected;
   const early = elapsed < EARLY;
   const projected = !early && share >= 0.1 && month.daysLeft > 1 ? month.spent / share : null;
@@ -55,7 +78,7 @@ export function pace(month, { rows, cycles = null, monthly = [], renewals = [], 
   const committedTotal = committed.reduce((a, c) => a + c.amount, 0);
   const free = month.target - month.spent - committedTotal;
   const tone = month.over ? "bad" : early ? "" : delta > month.target * NEAR ? "warn" : delta < -month.target * NEAR ? "ok" : "";
-  return { early, share, usual: usual ? shares.length : 0, expected, delta, projected, committed, committedTotal, free, perDay: free > 0 ? free / month.daysLeft : 0, tone };
+  return { early, share, usual: usual ? past.length : 0, expected, delta, projected, committed, committedTotal, free, perDay: free > 0 ? free / month.daysLeft : 0, tone };
 }
 
 // "R$ 400 acima do ritmo" / "abaixo" / "no ritmo", for a chip.

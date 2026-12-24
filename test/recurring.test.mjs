@@ -49,7 +49,7 @@ test("Ajustes › Contas: Adicionar opens the conta form prefilled; Ignorar hide
   const t = { recurring: found };
   assert.match(bills.render(t, ctx), /Encontradas no extrato[\s\S]*Streaming X[\s\S]*todo dia 15/);
   const pane = { querySelector: () => null };
-  bills.bind(pane, t, ctx, { repaint: () => painted++ });
+  bills.bind(pane, t, ctx, { repaint: () => painted++, rerender: () => painted++ });
   const click = (r) => pane.onclick({ target: { closest: (s) => (s === "[data-r]" ? { dataset: { r } } : null) } });
   await click("add:0");
   const html = bills.render(t, ctx);

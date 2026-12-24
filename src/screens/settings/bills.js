@@ -1,37 +1,53 @@
-// Ajustes › Contas: the contas do mês and the renewals, edited here. The first edit copies the lists from the rules
+// Ajustes › Contas: what the contas do mês, the renewals and the charges found in the statements add up to, and the two
+// lists, edited here. The first edit copies the lists from the rules
 // file; from then on the phone's lists win and travel to the watcher with the decisions (phone.enc).
-import { brl, esc, ddmmyyyy } from "../../lib/format.js";
+import { brl, esc, ddmm, ddmmyyyy } from "../../lib/format.js";
 import { listsOf, withList, monthlyFrom, renewalFrom } from "../../lib/lists.js";
 
 export const id = "bills";
 export const label = "Contas";
 
+const SOON = 60; // days: a renewal this close gets a chip
 let editing = null; // { kind, i, draft? } (i = -1: new; draft: prefilled from a recurring charge)
 
 export function render(t, ctx) {
   const l = listsOf(ctx.data);
   const src = l.own ? "Editadas neste aparelho · vão para o Telegram com as decisões." : "Vêm do arquivo de regras. Ao editar aqui, passam a ser deste aparelho.";
-  return `<div class="muted sm">${src}${l.own && !ctx.data.rules?.sync?.gist ? " <b>Sem sincronização com o Telegram</b> (o arquivo de regras não tem o gist)." : ""}</div>
-    ${foundCard(t.recurring || [])}
-    <div class="sec">Contas do mês</div>${listCard("monthly", l.monthly, monthlyLine)}
-    <div class="sec">Renovações</div>${listCard("renewals", l.renewals, renewalLine)}`;
+  const s = t.subscriptions, items = s ? [...s.monthly, ...s.yearly] : [];
+  const priced = (kind) => (i) => items.find((x) => x.ref === `${kind}:${i}`);
+  return `${totalCard(s)}<div class="muted sm">${src}${l.own && !ctx.data.rules?.sync?.gist ? " <b>Sem sincronização com o Telegram</b> (o arquivo de regras não tem o gist)." : ""}</div>
+    ${foundCard(t.recurring || [], items)}
+    <div class="sec">Contas do mês</div>${listCard("monthly", l.monthly, monthlyLine, priced("monthly"))}
+    <div class="sec">Renovações</div>${listCard("renewals", l.renewals, renewalLine, priced("renewals"))}`;
 }
 
+function totalCard(s) {
+  if (!s?.perMonth) return "";
+  return `<div class="card"><div class="label">Assinaturas e mensalidades</div>
+      <div class="hero-row mt6"><span class="kpi">${brl(s.perMonth)}</span><span class="muted">por mês · ${brl(s.perYear)} por ano</span></div>
+      <div class="muted xs mt6">Soma das linhas abaixo, com o último valor cobrado de cada uma.</div></div>`;
+}
+
+// A row's price, with what it comes to over a year (or a month, for a yearly one).
+const price = (x) => `<b>${brl(x.amount, 2)}</b><small>${x.per === "year" ? `${brl(x.amount / 12)}/mês` : `${brl(x.amount * 12)}/ano`}</small>`;
+const chips = (x) => `${x?.raise ? ` <span class="chip warn">▲ +${brl(x.raise.to - x.raise.from, 2)} desde ${ddmm(x.raise.since)}</span>` : ""}${x?.days != null && x.days <= SOON ? ` <span class="chip bad">${x.days === 0 ? "renova hoje" : `em ${x.days} d`}</span>` : ""}`;
+
 // Charges that come back every month and are in no list yet: one tap prefills the form, or hides them for good.
-function foundCard(found) {
+function foundCard(found, items) {
   if (!found.length) return "";
-  const rows = found.map((r, i) => `<div class="row bl"><span class="l"><b>${esc(r.name)}</b><small>${brl(r.amount, 2)} · ${r.day ? `todo dia ${r.day}` : `a cada ~${r.every} dias`} · ${r.card ? "no cartão" : "na conta"} · ${r.n} meses seguidos</small></span><span class="nw"><button class="lnk" data-r="add:${i}">Adicionar</button> <button class="lnk muted" data-r="ignore:${i}">Ignorar</button></span></div>`).join("");
+  const rows = found.map((r, i) => `<div class="row bl"><span class="l"><span><b>${esc(r.name)}</b>${chips(items.find((x) => x.key === r.key))}</span><small>${r.day ? `todo dia ${r.day}` : `a cada ~${r.every} dias`} · ${r.card ? "no cartão" : "na conta"} · ${r.n} meses seguidos</small><span><button class="lnk" data-r="add:${i}">Adicionar</button> <button class="lnk muted" data-r="ignore:${i}">Ignorar</button></span></span><span class="nw sub-amt">${price({ ...r, per: "month" })}</span></div>`).join("");
   return `<div class="sec">Encontradas no extrato</div><div class="card"><div class="muted sm">Cobranças que se repetem todo mês e ainda não estão nas contas nem nas renovações.</div>${rows}</div>`;
 }
 
-function listCard(kind, list, line) {
-  const rows = list.map((x, i) => editing?.kind === kind && editing.i === i ? form(kind, x) : `<div class="row bl"><span class="l">${line(x)}</span><span class="nw"><button class="lnk" data-e="${kind}:${i}">Editar</button></span></div>`).join("");
+function listCard(kind, list, line, priced) {
+  const rows = list.map((x, i) => editing?.kind === kind && editing.i === i ? form(kind, x) : `<div class="row bl"><span class="l">${line(x, priced(i))}</span><span class="nw sub-amt">${priced(i) ? price(priced(i)) : ""}<button class="lnk" data-e="${kind}:${i}">Editar</button></span></div>`).join("");
   const adding = editing?.kind === kind && editing.i === -1;
   return `<div class="card">${rows || '<div class="muted">Nenhuma.</div>'}${adding ? form(kind, editing.draft || {}) : `<button class="lnk mt10" data-e="${kind}:-1">+ Adicionar</button>`}</div>`;
 }
 
-const monthlyLine = (m) => `<b>${esc(m.name)}</b><small>${m.every ? `a cada ${m.every} dias depois do último pagamento (sexta a domingo → segunda)` : `todo dia ${m.day}`}${m.amount != null ? ` · ~${brl(m.amount, 2)}` : ""}${m.card ? " · no cartão" : ""}${m.match?.length ? ` · fecha com "${esc(m.match.join('" ou "'))}"` : ""}${m.note ? ` · ${esc(m.note)}` : ""}</small>`;
-const renewalLine = (r) => `<b>${esc(r.name)}</b><small>renova ${ddmmyyyy(r.date)}${r.amount != null ? ` · ${brl(r.amount, 2)}${r.every === "month" ? "/mês" : r.every === "year" ? "/ano" : ""}` : ""}${r.note ? ` · ${esc(r.note)}` : ""}</small>`;
+// With a price beside it (p), a line leaves the listed amount out.
+const monthlyLine = (m, p) => `<span><b>${esc(m.name)}</b>${chips(p)}</span><small>${m.every ? `a cada ${m.every} dias depois do último pagamento (sexta a domingo → segunda)` : `todo dia ${m.day}`}${m.amount != null && !p ? ` · ~${brl(m.amount, 2)}` : ""}${m.card ? " · no cartão" : ""}${m.match?.length ? ` · fecha com "${esc(m.match.join('" ou "'))}"` : ""}${m.note ? ` · ${esc(m.note)}` : ""}</small>`;
+const renewalLine = (r, p) => `<span><b>${esc(r.name)}</b>${chips(p)}</span><small>renova ${ddmmyyyy(r.date)}${r.amount != null && !p ? ` · ${brl(r.amount, 2)}${r.every === "month" ? "/mês" : r.every === "year" ? "/ano" : ""}` : ""}${r.note ? ` · ${esc(r.note)}` : ""}</small>`;
 const val = (v) => esc(v ?? "");
 const amt = (n) => (n == null ? "" : String(n).replace(".", ","));
 
@@ -65,17 +81,18 @@ function form(kind, x) {
     </form>`;
 }
 
-export function bind(pane, t, ctx, { repaint }) {
+// rerender after a change: the total and what counts as found depend on the lists.
+export function bind(pane, t, ctx, { repaint, rerender }) {
   const save = async (kind, list) => {
     await ctx.save(withList(ctx.data, kind, list));
-    editing = null; repaint(); ctx.syncNow?.();
+    editing = null; rerender(); ctx.syncNow?.();
   };
   pane.onclick = async (e) => {
     const rc = e.target.closest("[data-r]")?.dataset.r;
     if (rc) {
       const [act, i] = rc.split(":"), r = (t.recurring || [])[Number(i)];
       if (!r) return;
-      if (act === "ignore") { await ctx.save({ ...ctx.data, ignoredRecurring: [...(ctx.data.ignoredRecurring || []), r.key] }); repaint(); return; }
+      if (act === "ignore") { await ctx.save({ ...ctx.data, ignoredRecurring: [...(ctx.data.ignoredRecurring || []), r.key] }); rerender(); return; }
       const { name, amount, match, card, day, every } = r;
       editing = { kind: "monthly", i: -1, draft: { name, amount, match, card, ...(day ? { day } : { every }) } };
       repaint(); pane.querySelector("form.edit input")?.focus(); return;

@@ -74,17 +74,40 @@ for (const s of [home, spend, investments, projection, settings]) {
   });
 }
 
-test("Fatura shows the open bill only; Parcelas the months after it, with their lines", () => {
-  const t = spend.context(ctx);
-  const open = spend.subs.find((x) => x.id === "bills").render(t, ctx);
+test("Fatura: one bar per bill, the open one first; a tapped month lists its lines; opening the tab again resets it", () => {
+  const t = spend.context(ctx), bills = spend.subs.find((x) => x.id === "bills");
+  const open = bills.render(t, ctx);
   assert.match(open, /Fatura de dez\/26/);
-  assert.doesNotMatch(open, /data-bm=/);
-  assert.match(open, /data-go="spend:installments"/);
-  const ahead = spend.subs.find((x) => x.id === "installments").render(t, ctx);
-  assert.doesNotMatch(ahead, /data-bm="2026-12"/, "the open bill is not a future one");
-  assert.match(ahead, /data-bm="2027-01"/);
-  assert.match(ahead, /data-bm="2027-02"/);
-  assert.match(ahead, /<span class="pl">2\/3<\/span>/);
+  assert.deepEqual([...open.matchAll(/data-bm="([^"]+)" class="(sel)?"/g)].map((m) => [m[1], m[2]]), [["2026-12", "sel"], ["2027-01", undefined], ["2027-02", undefined]]);
+  assert.match(open, /R\$ 180 já parcelado nas próximas/);
+  const pane = {};
+  bills.bind(pane, t, ctx, { repaint() {} });
+  pane.onclick({ target: { closest: (sel) => (sel === "[data-bm]" ? { dataset: { bm: "2027-01" } } : null) } });
+  const jan = bills.render(t, ctx);
+  assert.match(jan, /Fatura de jan\/27/);
+  assert.match(jan, /<span class="pl">2\/3<\/span>/);
+  assert.doesNotMatch(jan, /Restaurante Teste/);
+  bills.enter();
+  assert.match(bills.render(t, ctx), /Fatura de dez\/26/);
+});
+
+test("Gastos has five pills; Buscar has none and opens from the title bar", async () => {
+  const { subTabs } = await import("../src/ui/tabbed.js");
+  const pills = [...subTabs(spend.subs, "cycle", {}).matchAll(/data-sub="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(pills, ["cycle", "groups", "bills", "trips", "history"]);
+  assert.match(spend.head(ctx), /class="icon-btn" data-sub="search"/);
+  assert.match(spend.head({ ...ctx, sub: () => "search" }), /class="icon-btn on" data-sub="search"/);
+});
+
+test("Ciclo: the curve ends today on the cycle's spending, dashed after the bank's last data", () => {
+  const t = spend.context(ctx), cycle = spend.subs.find((x) => x.id === "cycle");
+  const last = t.curve.filter((c) => c.spent != null).at(-1);
+  assert.equal(last.d, today);
+  assert.equal(last.spent, t.month.spent);
+  assert.equal(last.usual, t.pace.expected);
+  assert.equal(t.cardDataTo, today);
+  assert.doesNotMatch(cycle.render(t, ctx), /stroke-dasharray="3 4"/);
+  assert.match(cycle.render({ ...t, cardDataTo: "2026-11-20" }, ctx), /stroke-dasharray="3 4"/);
 });
 
 test("Agenda: card bills (open and installments ahead), contas do mês with paid/late, renewals; 30 or 90 days", async () => {

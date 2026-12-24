@@ -2,13 +2,13 @@
 // screens can be rendered against it in tests.
 import { compileRules } from "./categorize.js";
 import { spendRows, incomeRows, leftover, salaryForecast, monthView, byMonth, sum, monthRange, cardCycles, BANK_CODES, DEFAULT_TARGET, clusterTrends, limitsOf } from "./spend.js";
-import { holdings, cards, maturities as maturityLadder, fgc, primaryEntity, alerts, installmentsAhead, billMonths } from "./model.js";
-import { daysBetween } from "./format.js";
+import { holdings, cards, maturities as maturityLadder, fgc, primaryEntity, alerts, installmentsAhead, billMonths, itemStatus } from "./model.js";
+import { daysBetween, localToday } from "./format.js";
 import { agenda, cashOf } from "./agenda.js";
 import { listsOf } from "./lists.js";
 import { closing, period } from "./closing.js";
 import { projectsView } from "./projects.js";
-import { pace, weekBudget } from "./pace.js";
+import { pace, paceCurve, weekBudget } from "./pace.js";
 import { recurring, subscriptions } from "./recurring.js";
 import { income as investIncome, mergeLog, monthlyHistory, maturityEarnings } from "./income.js";
 
@@ -65,9 +65,15 @@ export function buildView(data, today) {
   // Gastos › Histórico: every past period on the chart, summarised like the month-end one.
   v.periods = Object.fromEntries((month.long || month.history).filter((h) => h.month !== month.month).map((h) => [h.month, { ...period(h.month, pOpts), cardOnly: Boolean(h.cardOnly) }]));
   v.pace = pace(month, { rows, cycles, monthly: lists.monthly, renewals: lists.renewals, snapshot: snap, records: data.decisions, today });
+  v.curve = paceCurve(month, { rows, cycles, today });
+  // The last day the card's bank has sent data for: after it the curve is flat for lack of data, not of spending.
+  const cardBank = v.cards.find((c) => c.exact)?.bank, seen = itemStatus(snap).find((x) => x.label === cardBank)?.collected;
+  v.cardDataTo = seen ? localToday(new Date(seen)) : null;
   v.week = weekBudget(month, v.pace, rows, { today, cycles });
-  v.recurring = recurring(rows, { lists, ignored: data.ignoredRecurring || [], today });
-  v.subscriptions = subscriptions(rows, { lists, today, hidden: data.hiddenSubs || [] });
+  // hiddenSubs: what was hidden in Gastos › Assinaturas, before that screen joined Ajustes › Contas (0.49.0).
+  const ignored = [...(data.ignoredRecurring || []), ...(data.hiddenSubs || [])];
+  v.recurring = recurring(rows, { lists, ignored, today });
+  v.subscriptions = subscriptions(rows, { lists, ignored, today });
   v.cash = cashOf(mine, { earmark: s.billReserve || 0 });
   v.agenda = agenda({ cards: v.cards, bills: v.bills, mat: v.mat, salary: salaryForecast(income, { today, days: 90 }), monthly: lists.monthly, renewals: lists.renewals, snapshot: snap, records: data.decisions, cash: v.cash, today, days: 90 });
   v.timeline = v.agenda.filter((e) => e.late || daysBetween(today, e.date) <= 30);

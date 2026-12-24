@@ -76,8 +76,8 @@ src/
   main.js     vault, refresh, routing (a tab opens on its first sub-tab), auto-lock
 ```
 
-- **Tabs:** Gastos (Ciclo · Grupos · Fatura · Parcelas · Assinaturas · Histórico) · Investimentos (Carteira · Rendimentos · Vencimentos · Regras) ·
-  Projeção (Cenários · Real × plano · Premissas) · Ajustes (Conexões · Metas · Segurança · App).
+- **Tabs:** Gastos (Ciclo · Grupos · Fatura · Viagens · Histórico, Buscar behind the 🔍) · Investimentos (Carteira · Rendimentos · Vencimentos · Regras) ·
+  Projeção (Cenários · Real × plano · Premissas) · Ajustes (Conexões · Contas · Metas · Segurança · App).
 - A sub-tab owns its pane: `repaint()` redraws only it (UI state changed), `rerender()` the whole tab (data changed). A
   sub-tab that throws shows an error in its own pane and the others still work.
 - Links between tabs are `data-go="tab:sub"`; pills are `data-sub="id"`. Both are handled once, in `main.js`.
