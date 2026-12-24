@@ -11,7 +11,7 @@ test("every host the app calls is allowed by the page's connect-src", () => {
   const missing = new Set();
   for (const f of readdirSync(new URL("src/", root), { recursive: true }).filter((x) => x.endsWith(".js"))) {
     const code = readFileSync(new URL(`src/${f}`, root), "utf8").replace(/^\s*\/\/.*$/gm, "");
-    for (const [h] of code.matchAll(/https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+/g)) if (!csp.includes(h) && !LINKS.has(h)) missing.add(`${f}: ${h}`);
+    for (const [h] of code.matchAll(/(?:https|wss):\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+/g)) if (!csp.includes(h) && !LINKS.has(h)) missing.add(`${f}: ${h}`);
   }
   assert.deepEqual([...missing], []);
 });

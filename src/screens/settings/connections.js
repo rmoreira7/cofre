@@ -215,7 +215,7 @@ function binanceRow(d) {
   const read = at ? `${brl(total)} · lida ${when(at).text}` : "sem leitura";
   const [tone, chip, sub, more] = !d.rules?.binance ? ["warn", "sem chave", "não está no arquivo de regras", "O arquivo de regras deste celular não tem a chave. Rode <code>push_rules.mjs</code> no notebook."]
     : !it ? ["warn", "pendente", "aguardando a primeira leitura", "A chave já chegou. Toque em <b>Atualizar agora</b>."]
-    : !why ? ["ok", "conectada", read, "Chave só de leitura, do arquivo de regras. Soma todas as carteiras da Binance."]
+    : !why ? ["ok", "conectada", read, `Chave só de leitura, do arquivo de regras. Soma a carteira Spot e o Earn flexível; Funding e Earn bloqueado ficam de fora.${it.unpriced?.length ? ` Sem cotação: ${esc(it.unpriced.join(", "))}.` : ""}`]
     : /451/.test(why) ? ["bad", "região bloqueada", read, "A conexão saiu por um país que a Binance recusa. Desligue a VPN do celular e atualize."]
     : /recusou a chave/.test(why) ? ["bad", "chave recusada", read, "Crie outra chave na Binance só com <b>Enable Reading</b>, sem restrição de IP, e troque no notebook."]
     : ["bad", "falhou", read, esc(why)];
