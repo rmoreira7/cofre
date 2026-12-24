@@ -1,4 +1,5 @@
-// Investimentos › Vencimentos: the maturity ladder, how to reinvest what matures, and the list (90 days · 12 months · all).
+// Investimentos › Vencimentos: the maturity ladder (today and in 12 months), and one list of what matures with how to
+// reinvest it (90 days · 12 months · all).
 import { brl, mil, pct, MES, esc } from "../../lib/format.js";
 import { bankName } from "../../lib/model.js";
 import { maturitiesIcs } from "../../lib/ics.js";
@@ -20,7 +21,7 @@ export function render(t) {
   return `    <div class="row mb10"><div class="sub">${esc(sub)}</div><span class="row"><button class="lnk" data-a="gcal">${CAL_ICON} Google Agenda</button><button class="lnk muted" data-a="ics">.ics</button></span></div>
     <div class="muted sm mb10" data-gstat role="status"></div>
     <div class="card muted sm" data-icshint hidden>${ICS_HINT}</div>
-    ${lad.total ? ladderCard(lad, reserve, t.kept) + planCard(lad) + aheadCard(lad) : ""}
+    ${lad.total ? ladderCard(lad, reserve, t.kept) : ""}
     <div class="seg">${[["90", "90 dias"], ["365", "12 meses"], ["all", "Todos"]].map(([f, l]) => `<button data-f="${f}" class="${f === filter ? "on" : ""}">${l}</button>`).join("")}</div>
     <div class="card" data-list></div>
 `;
@@ -31,13 +32,12 @@ export function bind(pane, t, ctx) {
   const list = pane.querySelector("[data-list]");
   const paint = () => {
     const rows = mat.rows.filter((r) => r.days >= 0 && (filter === "all" || r.days <= +filter));
+    const dates = [...new Set(rows.map((r) => r.due))].sort();
+    const plan = new Map(t.lad.plan.map((p) => [p.due, p]));
     const liquid = mat.liquid.map((p) => `<div class="mat"><div class="date soon"><b>D+0</b><small>diária</small></div><div><b>${esc(p.bankName)} · ${esc(p.label)}${p.joint ? " · conjunta" : ""}</b><div class="muted">${esc(p.rate)}</div><div class="mt4"><span class="chip">liquidez diária</span></div></div><b>${brl(p.balance)}</b></div>`);
-    list.innerHTML = rows.map((r) => {
-      const tag = (r.tag === "brb" ? '<span class="chip bad">não renovar</span>' : r.tag === "conc" ? '<span class="chip warn">concentração</span>' : "")
-        + (r.joint ? `<span class="chip joint">conjunta · ${esc(bankName(r.bank))}</span>` : "");
-      return `<div class="mat"><div class="date${r.days <= 90 ? " soon" : ""}"><b>${Number(r.due.slice(8, 10))}</b><small>${MES[Number(r.due.slice(5, 7)) - 1]} ${r.due.slice(2, 4)}</small></div>
-        <div><b>${esc(r.issuer)}${r.n > 1 ? ` ×${r.n}` : ""}</b><div class="muted">${esc(r.rates.length > 2 ? `${r.n} títulos` : r.rates.join(" / "))} · em ${r.days} dias</div>${tag ? `<div class="mt4">${tag}</div>` : ""}</div><b>${brl(r.balance)}</b>${earnTiles(r.earn)}</div>`;
-    }).concat(liquid).join("") || '<div class="muted">Nada neste período.</div>';
+    list.innerHTML = `<div class="row"><div class="label">Vence e reinveste</div><span class="muted sm">${dates.length} ${dates.length === 1 ? "data" : "datas"}</span></div>${
+      dates.map((d) => dateRow(rows.filter((r) => r.due === d), plan.get(d))).concat(liquid).join("") || '<div class="muted mt6">Nada neste período.</div>'}
+      ${dates.length ? `<div class="muted sm mt8">Toque numa linha para ver aplicado, receita e IR. O plano cobre 12 meses, um CDB a cada ~R$ 7 mil, e se refaz com o que de fato venceu e foi aplicado.</div>` : ""}`;
   };
 
   const gstat = pane.querySelector("[data-gstat]");
@@ -81,39 +81,31 @@ const termTxt = (m) => (m % 12 === 0 ? `${m / 12} ${m === 12 ? "ano" : "anos"}` 
 const pc = (x) => pct(x * 100, 1);
 const toneOf = (share, t) => (Math.abs(share - t) <= 0.03 ? "on" : share > t ? "over" : "under");
 
-// 1 · the ladder today: one bar per rung against the equal share; the daily-liquidity reserve shown apart.
+// The ladder: one bar per rung against the equal share, and a thin one for where the plan lands in 12 months. The
+// daily-liquidity reserve is not a rung: one line under it.
 function ladderCard(l, reserve, kept = 0) {
-  const t = 1 / l.now.length, scale = Math.max(t, ...l.now.map((r) => r.share)) * 1.08;
+  const t = 1 / l.now.length, plan = l.plan.length > 0, p0 = (x) => pct(x * 100, 0);
+  const scale = Math.max(t, ...l.now.map((r) => r.share), ...(plan ? l.with : [])) * 1.05;
   return `<div class="card">
     <div class="row"><div class="label">Escada de vencimentos</div><span class="muted sm">meta ${pc(t)} cada</span></div>
-    ${reserve ? `<div class="rung reserve"><span class="k">0–3m</span><div class="rb"></div><span class="v"><b>${brl(reserve)}</b><span class="muted">Nubank · reserva${kept ? " livre" : ""}</span></span></div>` : ""}
-    ${l.now.map((r) => {
-      const tone = toneOf(r.share, t);
-      return `<div class="rung"><span class="k">${r.label}</span><div class="rb"><i class="${tone}" style="width:${(r.share / scale) * 100}%"></i><span class="tg" style="left:${(t / scale) * 100}%"></span></div>
-        <span class="v"><b>${pc(r.share)}</b><span class="${tone}">${tone === "on" ? "na meta" : `${r.gap > 0 ? "+" : "−"}${brl(Math.abs(r.gap)).replace("R$ ", "")}`}</span></span></div>`;
-    }).join("")}
-    <div class="muted sm mt6">Azul: falta · laranja: sobra · traço: meta. A reserva diária fica fora do %.${kept ? ` Fora dela, ${brl(kept)} separados para a fatura Nubank.` : ""}</div>
+    <div class="r2 hd"><span></span><span></span><span>hoje</span><span>${plan ? `${MES[Number(l.end.slice(5, 7)) - 1]}/${l.end.slice(2, 4)}` : ""}</span></div>
+    ${l.now.map((r, k) => `<div class="r2"><span class="k">${r.label}</span><div class="bars"><i class="${toneOf(r.share, t)}" style="width:${(r.share / scale) * 100}%"></i>${plan ? `<i class="fut" style="width:${(l.with[k] / scale) * 100}%"></i>` : ""}<u style="left:${(t / scale) * 100}%"></u></div><b>${p0(r.share)}</b><span class="muted">${plan ? p0(l.with[k]) : ""}</span></div>`).join("")}
+    <div class="muted sm mt6">Barra cheia: hoje (laranja sobra, azul falta). ${plan ? "Barra fina: em 12 meses, seguindo o plano. " : ""}Traço: meta.</div>
+    ${plan ? `<div class="muted sm">Sem o plano, o maior degrau seria ${p0(Math.max(...l.without))}; com ele, ${p0(Math.max(...l.with))}.</div>` : ""}
+    ${reserve > 0 ? `<div class="muted sm mt6">Fora da escada: reserva diária no Nubank, <b class="ink">${brl(reserve)}</b>${kept ? ` livres e ${brl(kept)} separados para a fatura` : ""}.</div>` : ""}
   </div>`;
 }
 
-// 2 · how to reinvest each upcoming maturity.
-function planCard(l) {
-  if (!l.plan.length) return "";
-  return `<div class="card"><div class="row"><div class="label">Como reinvestir</div><span class="muted sm">próximos vencimentos</span></div>
-    ${l.plan.slice(0, 6).map((p) => `<div class="mat-row"><div class="row"><span><b>${Number(p.due.slice(8))} ${MES[Number(p.due.slice(5, 7)) - 1]} ${p.due.slice(2, 4)}</b> · ${esc(p.issuers.join(", "))}${p.brb ? ' <span class="chip bad">não renovar</span>' : ""}</span><b class="nowrap">${brl(p.amount)}</b></div>
-      <div class="buys">${p.buys.map((b) => `<span class="lbuy">${brl(b.amount)} → ${termTxt(b.months)}</span>`).join("")}</div></div>`).join("")}
-    <div class="muted sm mt6">Um CDB a cada ~R$ 7 mil. Recalculado a cada atualização, com o que de fato venceu e foi aplicado.</div>
-  </div>`;
-}
-
-// 3 · where it lands at the end of the horizon, with and without the plan.
-function aheadCard(l) {
-  if (!l.plan.length) return "";
-  const t = 1 / l.now.length;
-  const bars = (arr) => `<div class="mini" style="--n:${arr.length}">${arr.map((x) => `<i class="${toneOf(x, t)}" style="height:${(x / Math.max(t, ...arr)) * 100}%"></i>`).join("")}</div>
-    <div class="mini lbl" style="--n:${arr.length}">${arr.map((x, k) => `<span>${l.now[k].label}<br>${pct(x * 100, 0)}</span>`).join("")}</div>`;
-  return `<div class="card"><div class="row"><div class="label">Em 12 meses</div><span class="muted sm">${MES[Number(l.end.slice(5, 7)) - 1]}/${l.end.slice(2, 4)}, % por degrau</span></div>
-    <div class="row muted sm mt6"><span>Sem o plano</span><span>maior degrau ${pct(Math.max(...l.without) * 100, 0)}</span></div>${bars(l.without)}
-    <div class="row muted sm mt8"><span>Seguindo o plano</span><span>maior degrau ${pct(Math.max(...l.with) * 100, 0)}</span></div>${bars(l.with)}
-  </div>`;
+// One due date: what matures (the plan splits the day's sum, so its papers go together), where to reinvest it, and on a
+// tap what each paper earned.
+function dateRow(rs, plan) {
+  const d = rs[0].due, days = rs[0].days, one = rs.length === 1, sum = rs.reduce((a, r) => a + r.balance, 0);
+  const gain = rs.every((r) => r.earn) ? rs.reduce((a, r) => a + r.earn.gain, 0) : null;
+  const rate = (r) => esc(r.rates.length > 2 ? `${r.n} títulos` : r.rates.join(" / "));
+  const tags = [...new Set(rs.flatMap((r) => [r.tag === "brb" ? '<span class="chip bad chip-s">não renovar</span>' : r.tag === "conc" ? '<span class="chip warn chip-s">concentração</span>' : "", r.joint ? `<span class="chip joint chip-s">conjunta · ${esc(bankName(r.bank))}</span>` : ""]))].filter(Boolean).join(" ");
+  const buys = plan ? `<span class="rv"><em>Reinvestir</em>${plan.buys.map((b) => `<span class="lbuy">${plan.buys.length > 1 ? `${brl(b.amount)} → ` : ""}${termTxt(b.months)}</span>`).join("")}</span>` : "";
+  return `<details class="mv"><summary><span class="date${days <= 90 ? " soon" : ""}"><b>${Number(d.slice(8, 10))}</b><small>${MES[Number(d.slice(5, 7)) - 1]} ${d.slice(2, 4)}</small></span>
+      <span class="n"><b>${rs.map((r) => `${esc(r.issuer)}${r.n > 1 ? ` ×${r.n}` : ""}`).join(" + ")}</b><small>${one ? `${rate(rs[0])} · ` : ""}em ${days} dias</small>${tags}</span>
+      <span class="a"><b>${brl(sum)}</b>${gain != null ? `<small class="${gain < 0 ? "bad" : "ok"}">${gain < 0 ? "−" : "+"} ${brl(Math.abs(gain))}</small>` : ""}</span>${buys}</summary>
+    ${rs.map((r) => `${one ? "" : `<div class="row sm mt8"><b>${esc(r.issuer)} · ${rate(r)}</b><b>${brl(r.balance)}</b></div>`}${earnTiles(r.earn) || (one ? '<div class="muted sm mt6">Sem o valor aplicado deste título.</div>' : "")}`).join("")}</details>`;
 }

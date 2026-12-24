@@ -73,6 +73,8 @@ export function ghostIds(transactions) {
 const ym = (iso) => iso.slice(0, 7);
 const plusMonths = (m, n) => { const [y, mo] = m.split("-").map(Number); const t = y * 12 + mo - 1 + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
 export function alignInstallments(transactions, lastClose) {
+  // A brought-forward row (bringForward) is on the bill it was paid with: it never anchors its plan nor moves. Where it
+  // would have been is kept as `sched`, the month its spending belongs to.
   if (!lastClose) return transactions;
   const plans = new Map();
   for (const t of transactions) {
@@ -82,25 +84,100 @@ export function alignInstallments(transactions, lastClose) {
     if (!plans.has(k)) plans.set(k, []);
     plans.get(k).push(t);
   }
-  const fix = new Map();
-  for (const rows of plans.values()) {
+  const fix = new Map(), sched = new Map();
+  for (const all of plans.values()) {
+    const rows = all.filter((t) => !meta(t).broughtOn);
+    if (!rows.length) continue;
     const closed = rows.filter((t) => t.date.slice(0, 10) < lastClose);
     const pool = closed.length ? closed : rows;
     const a = pool.reduce((x, t) => ((closed.length ? meta(t).installmentNumber > meta(x).installmentNumber : meta(t).installmentNumber < meta(x).installmentNumber) ? t : x));
     const an = meta(a).installmentNumber, am = ym(meta(a).billForecastDate);
-    for (const t of rows) {
+    for (const t of all) {
       const m = meta(t), n = m.installmentNumber;
+      if (m.broughtOn) { sched.set(t, plusMonths(am, n - an)); continue; }
       if (t.date.slice(0, 10) < lastClose || n <= an) continue;
       const want = plusMonths(am, n - an);
       if (ym(m.billForecastDate) !== want) fix.set(t, `${want}${m.billForecastDate.slice(7)}`);
     }
   }
-  if (!fix.size) return transactions;
+  // The discount goes with the installments brought forward that day.
+  const byDay = new Map([...transactions.filter((t) => meta(t).sched).map((t) => [t, meta(t).sched]), ...sched].map(([t, m]) => [meta(t).broughtOn, m]));
+  for (const t of transactions) if (DISCOUNT.test(t.description || "") && byDay.has(t.date.slice(0, 10))) sched.set(t, byDay.get(t.date.slice(0, 10)));
+  if (!fix.size && !sched.size) return transactions;
+  return transactions.map((t) => (fix.has(t) ? withMeta(t, { billForecastDate: fix.get(t) }) : sched.has(t) ? withMeta(t, { sched: sched.get(t) }) : t));
+}
+
+const withMeta = (t, patch) => {
+  const key = t.card && !t.creditCardMetadata ? "card" : "creditCardMetadata";
+  return { ...t, [key]: { ...t[key], ...patch } };
+};
+
+// Installments brought forward ("antecipar parcelas"): the owner pays a later installment now, with a discount. The bank
+// puts it on the open bill and the payment settles it, so the bill to pay does not change. Pluggy sends the payment
+// and the "Desconto Antecipação" at once, but moves the installment days later, or not at all; without it the payment
+// would look like part of the bill already paid. On each day with a discount and a payment:
+//   1. the installment already moved (dated well before its turn) is marked;
+//   2. else the one plan whose next installments, less the discount, make the payment (rounded up to the real) is moved;
+//   3. else (none, or more than one plan fits) the amount paid goes on the bill as one line, "Parcela antecipada".
+// Marked rows carry `broughtOn`; alignInstallments then gives them `sched`. Periods before FROM keep the numbers they
+// closed with.
+export const DISCOUNT = /^Desconto Antecipa[cç][aã]o\s*/i;
+const FROM = "2026-11-26", EARLY_DAYS = 10, LAG_DAYS = 3;
+const dateOf = (t) => t.date.slice(0, 10);
+const plusDays = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+// The bill a day falls on: the first one closing after it, else the one after the last known.
+function billMonthOf(d, bills) {
+  const bs = (bills || []).filter((b) => b.billClosingDate && b.dueDate).sort((a, b) => a.billClosingDate.localeCompare(b.billClosingDate));
+  const b = bs.find((x) => x.billClosingDate.slice(0, 10) > d);
+  return b ? ym(b.dueDate) : bs.length ? plusMonths(ym(bs.at(-1).dueDate), 1) : null;
+}
+
+export function bringForward(transactions, bills) {
+  const days = [...new Set(transactions.filter((t) => t.amount < 0 && dateOf(t) >= FROM && DISCOUNT.test(t.description || "")).map(dateOf))].sort();
+  if (!days.length) return transactions;
+  const totals = new Set((bills || []).map((b) => cents(b.totalAmount || 0)));
+  const plans = new Map();
+  for (const t of transactions) {
+    const m = meta(t);
+    if (m.paymentType !== "INSTALLMENT" || !(m.installmentNumber > 1) || !m.purchaseDate) continue;
+    const k = planKey(t);
+    if (!plans.has(k)) plans.set(k, []);
+    plans.get(k).push(t);
+  }
+  const turn = (t) => { const b = meta(t).purchaseDate.slice(0, 10); return `${plusMonths(ym(b), meta(t).installmentNumber - 1)}-${b.slice(8)}`; };
+  const patch = new Map(), added = [];
+  const bring = (t, d) => patch.set(t, { d, month: billMonthOf(d, bills) });
+  for (const d of days) {
+    const moved = [...plans.values()].flat().filter((t) => !patch.has(t) && dateOf(t) <= d && dateOf(t) >= plusDays(d, -LAG_DAYS) && plusDays(dateOf(t), EARLY_DAYS) < turn(t));
+    if (moved.length) { moved.forEach((t) => bring(t, d)); continue; }
+    const off = transactions.filter((t) => dateOf(t) === d && t.amount < 0 && DISCOUNT.test(t.description || "")).reduce((a, t) => a - t.amount, 0);
+    // The day's payments, less one that settles a closed bill whole.
+    const paid = transactions.filter((t) => dateOf(t) === d && t.amount < 0 && t.operationType === "PAGAMENTO_FATURA" && !totals.has(cents(-t.amount))).reduce((a, t) => a - t.amount, 0);
+    if (!(paid > 0)) continue;
+    const fits = [];
+    for (const rows of plans.values()) {
+      const next = rows.filter((t) => !patch.has(t) && dateOf(t) > plusDays(d, EARLY_DAYS)).sort((a, b) => meta(a).installmentNumber - meta(b).installmentNumber);
+      let sum = 0;
+      for (let i = 0; i < next.length; i++) {
+        sum += next[i].amount;
+        const net = sum - off;
+        if (cents(net) <= cents(paid) && cents(net) > cents(paid) - 100) { fits.push(next.slice(0, i + 1)); break; }
+      }
+    }
+    if (fits.length === 1) fits[0].forEach((t) => bring(t, d));
+    else {
+      const month = billMonthOf(d, bills);
+      if (month) added.push({ id: `brought-${d}`, date: `${d}T12:00:00.000Z`, amount: Math.round((paid + off) * 100) / 100, description: "Parcela antecipada", operationType: "X", category: null, status: "PENDING",
+        creditCardMetadata: { billForecastDate: month, paymentType: "SINGLE", broughtOn: d, sched: plusMonths(month, 1) } });
+    }
+  }
+  if (!patch.size && !added.length) return transactions;
   return transactions.map((t) => {
-    if (!fix.has(t)) return t;
-    const key = t.creditCardMetadata ? "creditCardMetadata" : "card";
-    return { ...t, [key]: { ...t[key], billForecastDate: fix.get(t) } };
-  });
+    const p = patch.get(t);
+    if (!p) return t;
+    const m = withMeta(t, { broughtOn: p.d, ...(p.month && { billForecastDate: p.month }) });
+    return { ...m, date: `${p.d}T12:00:00.000Z` };
+  }).concat(added);
 }
 
 export function cleanCard(transactions) {

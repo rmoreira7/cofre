@@ -2,7 +2,7 @@
 import { entityOf } from "./categorize.js";
 import { reservedHoldings } from "./pluggy.js";
 import { daysBetween } from "./format.js";
-import { cleanCard, alignInstallments } from "./cardtx.js";
+import { cleanCard, alignInstallments, bringForward } from "./cardtx.js";
 
 // codes: the bank's COMPE codes, so a transfer from a connected bank is recognised as internal.
 export const BANKS = {
@@ -57,7 +57,7 @@ export function slim(pulled) {
           ),
           credit: a.type === "CREDIT" ? pick(a.creditData || {}, ["creditLimit", "availableCreditLimit", "balanceDueDate", "balanceCloseDate"]) : undefined,
           bills: a.bills?.map((b) => pick(b, ["dueDate", "totalAmount", "billClosingDate"])),
-          transactions: (BANKS[it.label]?.balanceOnly ? [] : a.type === "CREDIT" ? alignInstallments(cleanCard(inAccountCurrency(a.transactions, a)), lastClosing(a.bills)) : inAccountCurrency(a.transactions, a)).map((t) => {
+          transactions: (BANKS[it.label]?.balanceOnly ? [] : a.type === "CREDIT" ? alignInstallments(bringForward(cleanCard(inAccountCurrency(a.transactions, a)), a.bills), lastClosing(a.bills)) : inAccountCurrency(a.transactions, a)).map((t) => {
             const out = pick(t, TX);
             if (t.foreign) out.foreign = t.foreign;
             // Bank codes only (never account numbers): who sent and who received a transfer, for income detection.
@@ -65,7 +65,7 @@ export function slim(pulled) {
             if (pd?.payer?.routingNumber) out.from = String(Number(pd.payer.routingNumber));
             if (pd?.receiver?.routingNumber) out.to = String(Number(pd.receiver.routingNumber));
             const m = t.creditCardMetadata;
-            if (m) out.card = pick(m, ["billForecastDate", "paymentType", "installmentNumber", "totalInstallments", "purchaseDate"]);
+            if (m) out.card = pick(m, ["billForecastDate", "paymentType", "installmentNumber", "totalInstallments", "purchaseDate", "broughtOn", "sched"]);
             return out;
           }),
         })),
@@ -287,7 +287,7 @@ export function fgc(h) {
 // Início's next-30-days list: bills going out, maturities (own and joint), and the forecast salary coming in.
 export function timeline({ cards = [], mat, salary = [], today, days = 30 }) {
   const out = [];
-  for (const c of cards) if (c.due && c.bill > 0 && daysBetween(today, c.due) >= 0 && daysBetween(today, c.due) <= days) out.push({ date: c.due, kind: "bill", bank: c.bank, name: `Fatura ${c.name}`, amount: -c.bill, early: c.early || 0 });
+  for (const c of cards) if (c.due && c.bill > 0 && daysBetween(today, c.due) >= 0 && daysBetween(today, c.due) <= days) out.push({ date: c.due, kind: "bill", bank: c.bank, name: `Fatura ${c.name}`, amount: -c.bill, early: c.early || 0, ...(c.brought && { brought: c.brought }) });
   for (const r of mat.rows) if (r.days >= 0 && r.days <= days) out.push({ date: r.due, kind: "maturity", name: `${r.issuer}${r.n > 1 ? ` ×${r.n}` : ""} vence`, bank: r.bank, joint: Boolean(r.joint), rates: r.rates, amount: r.balance, brb: r.tag === "brb", earn: r.earn || null });
   for (const f of salary) out.push({ date: f.date, kind: "salary", from: f.from, amount: f.amount, forecast: true });
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
@@ -327,19 +327,20 @@ export function openBill(account, due) {
   const tx = account.transactions || [];
   if (!due || !tx.some((t) => t.card?.billForecastDate)) return { bill: account.balance || 0, ahead: 0, exact: false };
   const month = due.slice(0, 7);
-  let charges = 0, paid = 0, ahead = 0;
+  let charges = 0, paid = 0, ahead = 0, brought = 0;
   for (const t of tx) {
     const f = t.card?.billForecastDate?.slice(0, 7);
     if (!f) continue;
     if (t.operationType === "PAGAMENTO_FATURA") { if (f === month) paid += -t.amount; continue; }
-    if (f === month) charges += t.amount;
+    if (f === month) { charges += t.amount; if (t.card.sched) brought += t.amount; }
     else if (f > month) ahead += t.amount;
   }
   const prev = (account.bills || []).filter((b) => b.dueDate.slice(0, 7) < month).sort((a, b) => b.dueDate.localeCompare(a.dueDate))[0];
   const early = Math.max(0, paid - (prev?.totalAmount || 0));
   // Nothing tagged for this bill or later (XP tags differently): the balance is the bill.
   if (!charges && !ahead) return { bill: account.balance || 0, ahead: 0, exact: false };
-  return { bill: Math.max(0, charges - early), charges, early, ahead, exact: true };
+  // brought: installments brought forward onto this bill, less their discount (they were paid on the spot).
+  return { bill: Math.max(0, charges - early), charges, early, ahead, exact: true, ...(brought > 0 && { brought }) };
 }
 
 // Installments already committed to bills after the open one, per month and per purchase plan.
@@ -364,7 +365,7 @@ export function billMonths(snapshot, rules, entity, today) {
         if (!f || f < first || t.operationType === "PAGAMENTO_FATURA") continue;
         const m = months.get(f) || { month: f, open: f === first, amount: 0, charges: 0, rows: [] };
         m.charges += t.amount;
-        m.rows.push({ bank: it.label, name: merchantOf(t.description), n: k.installmentNumber || null, of: k.totalInstallments || null, amount: t.amount, date: (k.purchaseDate || t.date || "").slice(0, 10) });
+        m.rows.push({ bank: it.label, name: merchantOf(t.description), ...(k.broughtOn && { brought: k.broughtOn }), n: k.installmentNumber || null, of: k.totalInstallments || null, amount: t.amount, date: (k.purchaseDate || t.date || "").slice(0, 10) });
         months.set(f, m);
       }
       const m0 = months.get(first);

@@ -4,6 +4,7 @@ import { unseal } from "../src/lib/seal.js";
 import { merge, canon } from "../src/lib/sync.js";
 import { validMonthly, validRenewals } from "../src/lib/decisions.js";
 import { validWarnings } from "../src/lib/warnings.js";
+import { validBtc } from "../src/lib/btc.js";
 import { validWeeks } from "../src/lib/weekly.js";
 
 export const PHONE_FILE = "phone.enc";
@@ -41,5 +42,7 @@ export async function pullPhone(state, { gist, key, owner = process.env.GITHUB_R
   if (validWarnings(phone.warnings) && !(state.warnings?.at > phone.warnings.at)) state.warnings = phone.warnings;
   // The weeks' spending for the Monday message (src/lib/weekly.js).
   if (validWeeks(phone.week) && !(state.week?.[0]?.at > phone.week[0]?.at)) state.week = phone.week;
+  // The Bitcoin purchase, for its price alert (src/lib/btc.js).
+  if (validBtc(phone.btc)) state.btc = phone.btc;
   return String(changed);
 }

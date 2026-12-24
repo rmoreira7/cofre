@@ -200,3 +200,12 @@ test("staleLimits: only a group over its limit in each of the last 3 periods, at
   assert.deepEqual(staleLimits(trends, {}), { leis: 500, food: 2600 });
   assert.deepEqual(staleLimits(trends, { leis: 600, food: 3000 }), {});
 });
+
+test("salaryForecast: a raise in the plan is forecast from its month on, until a real deposit of that slot comes in", async () => {
+  const { salaryForecast } = await import("../src/lib/spend.js");
+  const s = (d, amt) => ({ d, m: d.slice(0, 7), amt, kind: "salary", from: "237" });
+  const income = ["08", "09", "10", "11"].flatMap((m) => [s(`2026-${m}-05`, 700), s(`2026-${m}-20`, 400)]);
+  const plan = [{ from: "2026-01", net: 1100 }, { from: "2027-01", net: 1300, pays: [800, 500] }];
+  assert.deepEqual(salaryForecast(income, { today: "2026-11-23", days: 62, plan }).map((x) => x.amount), [700, 400, 800, 500]);
+  assert.deepEqual(salaryForecast([...income, s("2027-01-05", 810)], { today: "2027-01-10", days: 30, plan }).map((x) => x.amount), [500, 810]);
+});

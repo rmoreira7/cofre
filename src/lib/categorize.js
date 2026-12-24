@@ -4,6 +4,7 @@ import { validRenewals, validMonthly } from "./decisions.js";
 import { validKey } from "./seal.js";
 import { validProjects } from "./projects.js";
 import { validBinance } from "./binance.js";
+import { validBtc } from "./btc.js";
 
 export const RULES_FORMAT = "cofre-rules";
 export const RULES_VERSION = 1;
@@ -123,6 +124,8 @@ export function parseRulesFile(text) {
   const isMap = (m) => m && typeof m === "object" && !Array.isArray(m) && Object.values(m).every((v) => typeof v === "string");
   if (!isMap(raw.learned) || !isMap(raw.overrides)) throw new Error("Mapa de categorias inválido.");
   if (raw.projection != null && (typeof raw.projection !== "object" || !Array.isArray(raw.projection.salary))) throw new Error("Premissas da projeção inválidas.");
+  if (raw.projection?.salary.some((s) => s.pays != null && !(Array.isArray(s.pays) && s.pays.length === 2 && s.pays.every((n) => n > 0)))) throw new Error("Depósitos do salário inválidos.");
+  if (raw.btc != null && !validBtc(raw.btc)) throw new Error("Compra de Bitcoin inválida.");
   if (raw.wealth != null) {
     const ok = Array.isArray(raw.wealth) && raw.wealth.every((w) => /^\d{4}-\d{2}-\d{2}$/.test(w?.d) && w.banks && typeof w.banks === "object" && Object.values(w.banks).every(Number.isFinite));
     if (!ok) throw new Error("Histórico de patrimônio inválido.");

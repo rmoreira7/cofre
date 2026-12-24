@@ -62,7 +62,7 @@ function linesCard(m, all, typical) {
   const rows = all ? m.rows : m.rows.slice(0, FIRST);
   const banks = [...new Set(m.rows.map((r) => r.bank))];
   const sub = m.open
-    ? `${m.rows.length} lançamentos · ${brl(m.charges)}${m.early ? ` − ${brl(m.early)} pagos adiantado` : ""}`
+    ? `${m.rows.length} lançamentos · ${brl(m.charges)}${m.early ? ` − ${brl(m.early)} já pagos` : ""}`
     : `${m.rows.length} ${m.rows.length === 1 ? "parcela já lançada" : "parcelas já lançadas"}${typical > m.amount ? ` · deve fechar em <b class="ink">~${brl(typical)}</b> com as compras novas` : " · compras novas entram a cada atualização"}`;
   return `<div class="card">
       <div class="row"><div class="label">Fatura de ${mon(m.month)}${banks.length === 1 ? ` · ${esc(bankName(banks[0]))}` : ""}</div><b>${brl(m.amount)}</b></div>
@@ -70,7 +70,7 @@ function linesCard(m, all, typical) {
       <div class="list mt6">${rows.map((r) => {
         const last = r.n && r.of && r.n === r.of;
         const when = r.date ? `compra ${ddmm(r.date)}` : "";
-        return `<div><span class="l"><span class="find" data-find="${esc(r.name)}">${esc(r.name)}</span><small>${when}${last ? " · última" : r.of ? "" : " · à vista"}</small></span><span class="nw">${r.of ? `<span class="pl">${r.n}/${r.of}</span> ` : ""}<b>${brl(r.amount, 2)}</b></span></div>`;
+        return `<div><span class="l"><span class="find" data-find="${esc(r.name)}">${esc(r.name)}</span><small>${when}${r.brought ? ` · antecipada ${ddmm(r.brought)}` : last ? " · última" : r.of ? "" : " · à vista"}</small></span><span class="nw">${r.of ? `<span class="pl">${r.n}/${r.of}</span> ` : ""}<b>${brl(r.amount, 2)}</b></span></div>`;
       }).join("")}</div>
       ${m.rows.length > rows.length ? `<button class="lnk mt6" data-a="all-lines">mostrar todas (${m.rows.length}) ›</button>` : ""}
     </div>`;

@@ -1,7 +1,7 @@
 // Spending: rows, categories and cycles, plus the clusters of design §5. The one implementation: the laptop checks it
 // against the bank's bill CSVs, not against a copy of this logic.
 import { categorize, learn, entityOf } from "./categorize.js";
-import { cleanCard, refundMatches, refundTarget } from "./cardtx.js";
+import { DISCOUNT, cleanCard, refundMatches, refundTarget } from "./cardtx.js";
 import { BANKS, isCardPayment } from "./model.js";
 
 export const DEFAULT_TARGET = 7000;
@@ -76,7 +76,6 @@ export function cycleBounds(label, cycles) {
 }
 
 const merchantKey = (d) => String(d || "").split("|").at(-1).replace(/\s*-\s*parcela\s*\d+\/\d+\s*$/i, "").replace(/\s*\d+\/\d+\s*$/, "").replace(/\s*-\s*NuPay\s*$/i, "").replace(/\s+/g, " ").trim().toLowerCase();
-export const DISCOUNT = /^Desconto Antecipa[cç][aã]o\s*/i;
 // Card reward points used to pay part of the bill: money the owner did not have to put in, so income.
 export const POINTS = /^Ajuste a cr[eé]dito\b/i;
 
@@ -221,9 +220,11 @@ export function leftover(income, spend, months, key = "m") {
 
 // Salary still to come in the next `days`: each pay slot (paid up to the 15th / after the 15th) seen in ≥ 3 of the
 // last 6 months gives its median day and the median of its last 3 amounts. A month that already got that slot's
-// payment is skipped. Output rows are forecasts, not data.
+// payment is skipped. Output rows are forecasts, not data. plan: the salary list of the projection's assumptions; an entry
+// with `pays: [first, second]` gives each slot's amount from its month on, until a payment of that slot has come in
+// since (a raise is then forecast before the first new payslip; the real deposits take over).
 const toFriday = (iso) => { const w = new Date(iso + "T12:00:00Z").getUTCDay(); return w === 6 ? addDays(iso, -1) : w === 0 ? addDays(iso, -2) : iso; };
-export function salaryForecast(income, { today, days = 30 }) {
+export function salaryForecast(income, { today, days = 30, plan = [] }) {
   const sal = income.filter((r) => r.kind === "salary" && r.d <= today && r.d >= addDays(today, -183)).sort((a, b) => a.d.localeCompare(b.d));
   const slotOf = (d) => (Number(d.slice(8, 10)) <= 15 ? 0 : 1);
   const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
@@ -232,14 +233,20 @@ export function salaryForecast(income, { today, days = 30 }) {
     const rows = sal.filter((r) => slotOf(r.d) === slot);
     if (new Set(rows.map((r) => r.m)).size < 3) continue;
     const day = Math.round(median(rows.map((r) => Number(r.d.slice(8, 10)))));
-    const amount = median(rows.slice(-3).map((r) => r.amt));
+    const usual = median(rows.slice(-3).map((r) => r.amt));
+    const amountIn = (m) => {
+      const p = plan.filter((x) => x.pays && x.from <= m).sort((a, b) => a.from.localeCompare(b.from)).at(-1);
+      if (!p) return usual;
+      const since = rows.filter((r) => r.m >= p.from).slice(-3);
+      return since.length ? median(since.map((r) => r.amt)) : p.pays[slot];
+    };
     const from = rows.at(-1).from;
     for (const m of [today.slice(0, 7), addMonths(today.slice(0, 7), 1), addMonths(today.slice(0, 7), 2)]) {
       const [y, mo] = m.split("-").map(Number);
       // Paid on the business day before when the day falls on a weekend: Saturday or Sunday → Friday.
       const date = toFriday(`${m}-${String(Math.min(day, new Date(Date.UTC(y, mo, 0)).getUTCDate())).padStart(2, "0")}`);
       if (date < today || date > end || income.some((r) => r.kind === "salary" && r.m === m && slotOf(r.d) === slot)) continue;
-      out.push({ date, amount, from });
+      out.push({ date, amount: amountIn(m), from });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
@@ -254,6 +261,10 @@ function row(d, amt, cat, src, x, cycles) {
     const f = (x.creditCardMetadata || x.card)?.billForecastDate?.slice(0, 7);
     r.cyc = src === "card" && f ? addMonths(f, -1) : cycleOf(d, cycles);
   }
+  // An installment brought forward (and its discount) is still the spending of the month it was due in, not of the one
+  // it was paid in: it never counts against this period's target (Rafael, 2026-12-24).
+  const sched = src === "card" ? (x.creditCardMetadata || x.card)?.sched : null;
+  if (sched) { r.brought = true; if (cycles) r.cyc = addMonths(sched, -1); else r.m = addMonths(sched, -1); }
   return r;
 }
 

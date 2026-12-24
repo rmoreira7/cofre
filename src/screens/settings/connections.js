@@ -1,7 +1,7 @@
 // Ajustes › Conexões: the Pluggy credentials and connections (status, consent, last and next sync, add · change ID · remove), and the
 // rules file from the laptop (import, age, overrides made on the phone → export), and the Google Agenda client.
 import { parseRulesFile, rulesSummary, exportUserOverrides, entityOf } from "../../lib/categorize.js";
-import { esc, when, nextSync, MES, ddmm, daysBetween, localToday } from "../../lib/format.js";
+import { brl, esc, when, nextSync, MES, ddmm, daysBetween, localToday } from "../../lib/format.js";
 import { itemStatus, BANKS, bankName, primaryEntity } from "../../lib/model.js";
 import { download } from "../../ui/shell.js";
 
@@ -136,7 +136,7 @@ function connections(ctx, d) {
   const free = Object.keys(BANKS).filter((k) => !BANKS[k].notPluggy && !creds.items.some((i) => i.label === k));
   return `<div class="card">
     ${rows}
-    ${binanceLine(d, status)}
+    ${binanceRow(d)}
     <div class="muted sm mt6">O Pluggy sincroniza cada banco ~1×/dia. Compras no cartão podem levar 1–2 dias para aparecer (mais no fim de semana).</div>
     <div class="muted mt6" data-p>${ctx.progress || ""}</div>
     <button class="btn" data-a="refresh">Atualizar agora</button>
@@ -207,10 +207,20 @@ function gcalCard(d) {
   </div>`;
 }
 
-// Binance is not a Pluggy connection (its read-only key comes in the rules file): one line with its state.
-function binanceLine(d, status) {
-  if (!d.rules?.binance) return "";
-  const st = status.find((x) => x.label === "binance");
-  const text = !st ? "lida na próxima atualização" : st.error ? `falhou: ${esc(st.error)}` : st.collected ? `lida ${when(st.collected).text}` : "sem dados ainda";
-  return `<div class="muted sm mt6"><i class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${BANKS.binance.color}"></i> Binance (chave só de leitura, do arquivo de regras): ${text}</div>`;
+// Binance is not a Pluggy connection (its read-only key comes in the rules file), but it is a row like the banks', there
+// without a key too: its state says what is missing, and a tap says what to do.
+function binanceRow(d) {
+  const it = d.snapshot?.items.find((x) => x.label === "binance"), at = it?.item?.lastUpdatedAt, why = it?.error || (it?.stale && it.why) || null;
+  const total = it?.accounts?.reduce((a, x) => a + (x.balance || 0), 0) || 0;
+  const read = at ? `${brl(total)} · lida ${when(at).text}` : "sem leitura";
+  const [tone, chip, sub, more] = !d.rules?.binance ? ["warn", "sem chave", "não está no arquivo de regras", "O arquivo de regras deste celular não tem a chave. Rode <code>push_rules.mjs</code> no notebook."]
+    : !it ? ["warn", "pendente", "aguardando a primeira leitura", "A chave já chegou. Toque em <b>Atualizar agora</b>."]
+    : !why ? ["ok", "conectada", read, "Chave só de leitura, do arquivo de regras. Soma todas as carteiras da Binance."]
+    : /451/.test(why) ? ["bad", "região bloqueada", read, "A conexão saiu por um país que a Binance recusa. Desligue a VPN do celular e atualize."]
+    : /recusou a chave/.test(why) ? ["bad", "chave recusada", read, "Crie outra chave na Binance só com <b>Enable Reading</b>, sem restrição de IP, e troque no notebook."]
+    : ["bad", "falhou", read, esc(why)];
+  const open = openConn === "binance";
+  return `<div class="conn-row"><button class="conn${open ? " open" : ""}" data-c="binance" aria-expanded="${open}">
+      <i class="dot" style="background:${BANKS.binance.color}"></i><span class="l"><span>Binance</span><small${why ? ' class="stale"' : ""}>${sub}</small></span>
+      <span class="chip ${tone}">${chip}</span><i class="caret">›</i></button>${open ? `<div class="conn-more"><span>${more}</span></div>` : ""}</div>`;
 }

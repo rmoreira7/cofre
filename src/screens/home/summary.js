@@ -1,6 +1,9 @@
-// Início › Resumo (v2, mock inicio-v2 approved 2026-12-14): each card opens the sub-tab where it is dealt with, marked
-// only by the › on its right edge. The cycle first, then Decisões (always shown, so an empty board reads "em dia").
-import { brl, mil, ddmm, esc, MES } from "../../lib/format.js";
+// Início › Resumo (mock inicio-vencimentos-v1, approved 2026-12-24): Patrimônio by bank first, then the cycle and Decisões
+// (always shown, so an empty board reads "em dia"). Each card opens the sub-tab where it is dealt with, marked only by the
+// › on its right edge. No card for the bills: Decisões and Próximos 30 dias already have them.
+import { brl, mil, pct, ddmm, esc, MES } from "../../lib/format.js";
+import { BANKS } from "../../lib/model.js";
+import { showBank } from "../investments/wallet.js";
 import { agendaRow } from "../../ui/agenda.js";
 import { agendaTotals } from "../../lib/agenda.js";
 import { paceLabel } from "../../lib/pace.js";
@@ -11,13 +14,12 @@ export const label = "Resumo";
 
 export function render(t) {
   const { v, board, upcoming = [] } = t;
-  return `${cycleSummary(v)}
+  return `${wealthSummary(v)}
+    ${cycleSummary(v)}
     ${decisionsSummary(board.open, upcoming)}
-    ${(v.projects || []).map((p) => tripRow(p, v.today)).join("")}
-    ${foundSummary(v.recurring)}
     ${timelineCard(v.timeline)}
-    ${wealthSummary(v)}
-    ${billsSummary(v)}`;
+    ${(v.projects || []).map((p) => tripRow(p, v.today)).join("")}
+    ${foundSummary(v.recurring)}`;
 }
 
 const money = (n) => brl(n, Math.abs(n) < 100 ? 2 : 0);
@@ -61,44 +63,50 @@ function foundSummary(found) {
 function cycleSummary(v) {
   const m = v.month;
   const { spent, over } = m;
+  // Later installments paid now: outside the target, they belong to the months they were due in (src/lib/cardtx.js).
+  const brought = v.cards.reduce((a, c) => a + (c.brought || 0), 0);
   const p = m.target ? (spent / m.target) * 100 : 0;
   const free = over ? `<b class="bad">${brl(spent - m.target)} acima da meta</b>` : `${brl(v.pace ? v.pace.perDay : m.perDay)}/dia livre até ${ddmm(m.end)}`;
   return `<button class="card tap-card sum-card" data-go="spend:cycle">
       <div class="row"><div class="label">${m.cycle ? `Ciclo ${ddmm(m.start)} → ${ddmm(m.end)}` : `${MES[Number(m.month.slice(5)) - 1]}/${m.month.slice(2, 4)}`}</div><span class="chip${over ? " bad" : p > 80 ? " warn" : ""}">faltam ${m.daysLeft} ${m.daysLeft === 1 ? "dia" : "dias"}</span></div>
       <div class="hero-row mt6"><span class="kpi">${brl(spent)}</span><span class="muted">de ${brl(m.target)} no cartão</span></div>
       <div class="track goal-track mt8"><div class="fill" style="width:${Math.min(100, p)}%;background:var(${over ? "--bad" : p > 80 ? "--warn" : "--brand"})"></div></div>
-      <div class="muted sm mt8">${v.pace ? `<b class="${v.pace.tone}">${paceLabel(v.pace, brl)}</b> · ` : ""}${free}</div>
+      <div class="muted sm mt8">${v.pace && !over ? `<b class="${v.pace.tone}">${paceLabel(v.pace, brl)}</b> · ` : ""}${free}</div>
       <div class="muted sm">Pix e conta ${brl(m.accountSpent)}${v.pace?.committedTotal ? ` · ainda vêm ${brl(v.pace.committedTotal)} de contas` : ""}</div>
       ${weekRow(v.week)}
+      ${brought > 0 ? `<div class="brought"><span>Antecipado de faturas futuras<b>${brl(brought)}</b></span><span class="chip ok">já pago</span></div>` : ""}
+      ${v.installments?.total > 0 ? `<div class="muted sm mt6">${brl(v.installments.total)} já parcelado nas próximas faturas</div>` : ""}
     </button>`;
 }
 
-// Every connected bank together: what is his, and the joint account's investments he manages (its checking is the
-// household's and is already out of the total, src/lib/model.js holdings).
+// Every connected bank together, one row each (a tap opens its positions in Carteira): what is his, and the joint
+// account's investments he manages (its checking is the household's and is already out of the total, src/lib/model.js
+// holdings). Banks with no investments share the last line.
+const EYE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg>`;
+const dot = (b) => `<i class="bankdot" style="background:${BANKS[b.label]?.color || "var(--ink-3)"}"></i>`;
 function wealthSummary(v) {
-  const x = v.income;
-  const perMonth = x?.cdiDaily && x.all.net > 0;
-  const joint = v.wealth.banks.filter((b) => b.joint && b.total > 0), managed = joint.reduce((a, b) => a + b.total, 0);
-  return `<button class="card tap-card sum-card" data-go="investments:wallet">
-      <div class="label">Patrimônio</div>
-      <div class="hero-row mt6"><span class="kpi">${mil(v.wealth.total)}</span></div>
-      ${perMonth ? `<div class="muted sm">rende ≈ <b class="ok">${brl(x.all.net)}/mês</b> líquido</div>` : ""}
-      ${managed > 0 ? `<div class="split mt8"><div class="tile"><span class="muted sm">Seu</span><b>${mil(v.wealth.total - managed)}</b></div><div class="tile"><span class="muted sm">${joint.map((b) => esc(b.name)).join(" + ")} <span class="chip joint chip-s">sob sua gestão</span></span><b>${mil(managed)}</b><span class="muted sm">só as aplicações</span></div></div>` : ""}
-    </button>`;
+  const x = v.income, total = v.wealth.total;
+  const banks = v.wealth.banks.filter((b) => b.total > 0), big = banks.filter((b) => b.invested > 0), small = banks.filter((b) => !(b.invested > 0));
+  const managed = banks.filter((b) => b.joint).reduce((a, b) => a + b.total, 0);
+  const net = (b) => (x?.cdiDaily && x.banks.find((k) => k.label === b.label)?.net) || 0;
+  const line = [x?.cdiDaily && x.all.net > 0 ? `rende ≈ <b class="ok">${brl(x.all.net)}/mês</b> líquido` : "", managed > 0 ? `seu ${mil(total - managed)}` : ""].filter(Boolean).join(" · ");
+  return `<div class="card">
+      <div class="row"><div class="label">Patrimônio</div><button class="eye" data-a="eye" aria-label="Mostrar ou esconder valores">${EYE}</button></div>
+      <div class="big">${mil(total)}</div>
+      ${line ? `<div class="muted sm">${line}</div>` : ""}
+      <div class="stack">${banks.map((b) => `<div style="width:${(b.total / total) * 100}%;background:${BANKS[b.label]?.color || "var(--ink-3)"}"></div>`).join("")}</div>
+      ${big.map((b) => `<button class="wb" data-go="investments:wallet" data-wb="${esc(b.label)}">${dot(b)}<span class="n"><b>${esc(b.name)}</b>${b.joint ? ' <span class="chip joint chip-s">sob sua gestão</span>' : ""}<small>${net(b) > 0 ? `rende ≈ ${brl(net(b))}/mês` : b.joint ? "só as aplicações" : "aplicações e conta"}</small></span><span class="a"><b>${mil(b.total)}</b><small>${pct((b.total / total) * 100, 0)}</small></span></button>`).join("")}
+      ${small.length ? `<div class="wsmall">${small.map((b) => `<span>${dot(b)}${esc(b.name)} <b>${brl(b.total)}</b></span>`).join("")}</div>` : ""}
+    </div>`;
 }
 
-function billsSummary(v) {
-  const live = v.cards.filter((c) => c.bill > 0 || c.used > 0);
-  if (!live.length) return "";
-  const ahead = v.installments?.total || 0;
-  return `<button class="card tap-card sum-card" data-go="spend:bills">
-      <div class="label">Faturas</div>
-      <div class="muted">${live.map((c) => `${esc(c.name)} <b class="ink">${brl(c.bill)}</b>${c.due ? ` ${ddmm(c.due)}` : ""}`).join(" · ")}</div>
-      ${live.some((c) => c.paid) ? `<div class="muted sm"><span class="ok">✓</span> ${live.filter((c) => c.paid).map((c) => `${esc(c.name)} ${MES[Number(c.paid.due.slice(5, 7)) - 1]} paga`).join(" · ")}</div>` : ""}
-      ${ahead > 0 ? `<div class="muted sm">${brl(ahead)} já parcelado nas próximas</div>` : ""}
-    </button>`;
+export function bind(pane, t, ctx) {
+  pane.onclick = (e) => {
+    if (e.target.closest('[data-a="eye"]')) ctx.toggleValues();
+    const b = e.target.closest("[data-wb]")?.dataset.wb;
+    if (b) showBank(b); // main.js then follows data-go to Carteira
+  };
 }
-
 
 // The next 30 days, one line per item (the grouped card charges of 0.47.0 were rolled back, Rafael 2026-12-14); the
 // whole list (30 or 90 days) is Início › Agenda.

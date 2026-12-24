@@ -75,7 +75,7 @@ export function buildView(data, today) {
   v.recurring = recurring(rows, { lists, ignored, today });
   v.subscriptions = subscriptions(rows, { lists, ignored, today });
   v.cash = cashOf(mine, { earmark: s.billReserve || 0 });
-  v.agenda = agenda({ cards: v.cards, bills: v.bills, mat: v.mat, salary: salaryForecast(income, { today, days: 90 }), monthly: lists.monthly, renewals: lists.renewals, snapshot: snap, records: data.decisions, cash: v.cash, today, days: 90 });
+  v.agenda = agenda({ cards: v.cards, bills: v.bills, mat: v.mat, salary: salaryForecast(income, { today, days: 90, plan: rules.projection?.salary }), monthly: lists.monthly, renewals: lists.renewals, snapshot: snap, records: data.decisions, cash: v.cash, today, days: 90 });
   v.timeline = v.agenda.filter((e) => e.late || daysBetween(today, e.date) <= 30);
   return v;
 }

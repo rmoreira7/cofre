@@ -53,7 +53,7 @@ test("the view builds from the fixture", () => {
 test("Início › Resumo links into the sub-tabs; Decisões lists what is open and what was decided", () => {
   const t = home.context(ctx);
   const html = home.subs.find((x) => x.id === "summary").render(t, ctx);
-  for (const go of ["spend:cycle", "investments:wallet", "spend:bills", "home:decisions"]) assert.match(html, new RegExp(`data-go="${go}"`));
+  for (const go of ["spend:cycle", "investments:wallet", "home:agenda", "home:decisions"]) assert.match(html, new RegExp(`data-go="${go}"`));
   const dec = home.subs.find((x) => x.id === "decisions");
   assert.match(dec.label(t), /^Decisões · \d+$/);
   const page = dec.render(t, ctx);
@@ -190,4 +190,49 @@ test("Projeção: Meta = the card's target plus the usual Pix e conta, to the R$
   assert.deepEqual([t.cardTarget, t.accountUsual, t.target], [7000, 1234, 8200]);
   if (t.scns.some((x) => x[0] === "meta")) assert.equal(t.scns.find((x) => x[0] === "meta")[2], 8200);
   assert.match(projection.subs.find((x) => x.id === "assumptions").render(t, c2), /meta do cartão R\$ 7\.000 \+ Pix e conta usual R\$ 1\.234/);
+});
+
+test("Início › Resumo: Patrimônio by bank comes first; the bills have no card of their own", () => {
+  const html = home.subs.find((x) => x.id === "summary").render(home.context(ctx), ctx);
+  assert.ok(html.indexOf("Patrimônio") < html.indexOf('data-go="spend:cycle"'));
+  assert.deepEqual([...html.matchAll(/data-wb="([^"]+)"/g)].map((m) => m[1]).sort(), ["itau", "nubank", "xp"]);
+  assert.match(html, /data-a="eye"/);
+  assert.doesNotMatch(html, /Faturas<\/div>/);
+  assert.doesNotMatch(html, /− ~/);
+});
+
+test("Vencimentos: one list, each due date with its reinvestment plan; no separate plan card", () => {
+  const t = investments.context(ctx), sub = investments.subs.find((x) => x.id === "maturities");
+  const html = sub.render(t, ctx);
+  assert.doesNotMatch(html, /Como reinvestir|Em 12 meses/);
+  const list = { innerHTML: "" };
+  sub.bind({ querySelector: (q) => (q === "[data-list]" ? list : {}), querySelectorAll: () => [] }, t, ctx);
+  const dates = t.mat.rows.filter((r) => r.days >= 0 && r.days <= 365).map((r) => r.due);
+  assert.equal((list.innerHTML.match(/class="mv"/g) || []).length, new Set(dates).size);
+  assert.equal((list.innerHTML.match(/Reinvestir/g) || []).length, t.lad.plan.length);
+  assert.match(list.innerHTML, /Receita líquida/);
+});
+
+test("Conexões: Binance is always a row, and its chip says what is missing", () => {
+  const sub = settings.subs.find((x) => x.id === "connections");
+  const chip = (binance, item) => {
+    const d = { ...data, rules: { ...rules, ...(binance && { binance: { key: "k", secret: "s" } }) }, snapshot: { ...snapshot, items: [...snapshot.items, ...(item ? [item] : [])] } };
+    const html = sub.render({}, { ...ctx, data: d });
+    return html.slice(html.indexOf('data-c="binance"')).match(/<span class="chip \w+">([^<]+)</)[1];
+  };
+  const read = { label: "binance", item: { lastUpdatedAt: `${today}T10:00:00Z`, status: "UPDATED" }, accounts: [{ type: "CRYPTO", balance: 90 }], investments: [] };
+  assert.equal(chip(false), "sem chave");
+  assert.equal(chip(true), "pendente");
+  assert.equal(chip(true, read), "conectada");
+  assert.equal(chip(true, { ...read, stale: true, why: "Binance bloqueou a região desta conexão (451)." }), "região bloqueada");
+  assert.equal(chip(true, { label: "binance", error: "Binance recusou a chave: confira" }), "chave recusada");
+});
+
+test("Carteira: the Bitcoin card needs the purchase and a price", () => {
+  const sub = investments.subs.find((x) => x.id === "wallet"), t = investments.context(ctx);
+  assert.doesNotMatch(sub.render(t, ctx), /Bitcoin/);
+  const html = sub.render(t, { ...ctx, data: { ...data, rules: { ...rules, btc: { d: "2026-11-01", usdt: 100, btc: 0.002, brl: 5 } }, snapshot: { ...snapshot, btc: { usd: 56000, brl: 5.5, at: `${today}T10:00:00Z` } } } });
+  assert.match(html, /passou de \+10%/);
+  assert.match(html, /\+ 12,00 USDT/);
+  assert.match(html, /\+ R\$ 116/);
 });

@@ -2,6 +2,8 @@ import { createVault, idbStorage, validPin, sealBackup, openBackup } from "./lib
 import { createBio } from "./lib/bio.js";
 import { createPluggy } from "./lib/pluggy.js";
 import { pullBinance } from "./lib/binance.js";
+import { btcQuote } from "./lib/btc.js";
+import { createMask } from "./ui/mask.js";
 import { DEFAULT_TARGET } from "./lib/spend.js";
 import { slim, holdings, primaryEntity, bankName, shouldAutoRefresh } from "./lib/model.js";
 import { localToday, daysBetween } from "./lib/format.js";
@@ -22,12 +24,13 @@ import * as investments from "./screens/investments/index.js";
 import * as projection from "./screens/projection/index.js";
 import * as settings from "./screens/settings/index.js";
 
-export const APP_VERSION = "0.49.0";
+export const APP_VERSION = "0.50.0";
 const AUTO_LOCK_MS = 5 * 60 * 1000;
 const SCREENS = { home, spend, investments, projection, settings };
 
 const app = document.getElementById("app");
 const tabs = document.getElementById("tabs");
+const mask = createMask(app);
 const vault = createVault(idbStorage());
 const bio = createBio(idbStorage("cofre", "vault", "bio"), {
   credentials: navigator.credentials, rpId: location.hostname,
@@ -57,6 +60,7 @@ const ctx = {
     await ctx.save({ ...state.data, userOverrides: u });
     syncDecisions({ force: true }); // the laptop reads them from the gist
   },
+  toggleValues: () => mask.toggle(),
   lock,
   backup: (pass) => saving.then(() => sealBackup(state.data, pass)),
   async wipe() { await bio.clear(); await vault.wipe(); location.reload(); },
@@ -127,6 +131,7 @@ function syncDecisions({ force = false } = {}) {
       } catch { closing = null; warnings = null; week = null; }
       if (closing) lists.closing = closing;
       if (warnings) lists.warnings = warnings;
+      if (state.data.rules?.btc) lists.btc = state.data.rules.btc; // the purchase, for the ±10 % alert (watch/run.mjs)
       if (week) lists.week = week; // the Monday message's spending lines (src/lib/weekly.js)
       // The categories picked on the phone, for the laptop (finance/pluggy/pull_overrides.mjs → user_overrides.json).
       if (state.data.userOverrides) lists.overrides = state.data.userOverrides;
@@ -210,8 +215,10 @@ async function refresh() {
     }
     next.fx = await rates(next, prev?.fx);
     next.cdi = await cdi(prev?.cdi);
+    // The public Bitcoin price, only with a purchase to compare it with; on failure the previous one stays, with its time.
+    if (state.data.rules?.btc) next.btc = await btcQuote().catch(() => prev?.btc || null);
     // A failed bank keeps its previous data instead of disappearing from the totals.
-    next.items = next.items.map((it) => (it.error && prev?.items.find((o) => o.label === it.label && !o.error)) ? { ...prev.items.find((o) => o.label === it.label && !o.error), stale: true } : it);
+    next.items = next.items.map((it) => (it.error && prev?.items.find((o) => o.label === it.label && !o.error)) ? { ...prev.items.find((o) => o.label === it.label && !o.error), stale: true, why: it.error } : it);
     // One wealth point per day (the last refresh of the day wins), per bank, for Projeção's reality check.
     const me = primaryEntity(state.data.rules);
     const h = me ? holdings(next, state.data.rules, me) : null;
@@ -232,6 +239,7 @@ function go(name, sub) {
   state.current = name;
   tabs.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.s === name));
   app.innerHTML = "";
+  mask.forget();
   const section = document.createElement("section");
   section.className = "screen on";
   app.append(section);

@@ -22,6 +22,7 @@ import { isNetworkError } from "./net.mjs";
 import { pullPhone } from "./phone.mjs";
 import { closingText } from "../src/lib/closing.js";
 import { pendingWarnings } from "../src/lib/warnings.js";
+import { btcQuote, btcView, btcAlert } from "../src/lib/btc.js";
 import { purchaseChecks } from "../src/lib/purchases.js";
 
 const need = (k) => process.env[k] || (console.error(`missing ${k}`), process.exit(2));
@@ -116,6 +117,15 @@ for (const [id, o] of out) {
 
 // New purchases that break a reinvestment rule (src/lib/purchases.js): once each, through the same once-only record.
 for (const p of purchaseChecks(snap, rules, { today })) if (!state.reported[p.id]) reports.push({ id: p.id, state: "sent", text: p.text });
+
+// Bitcoin past ±10 % of the price paid: once per crossing (the side told is kept until the price is back inside).
+if (state.btc) {
+  try {
+    const a = btcAlert(btcView(state.btc, await btcQuote()), state.reported["btc:limit"] || null);
+    if (a.text) reports.push({ id: "btc:limit", state: a.side, text: a.text });
+    else if (!a.side) delete state.reported["btc:limit"];
+  } catch (e) { console.log(`::warning::btc price skipped: ${e.cause?.code || e.message}`); }
+}
 
 // 3 · what is due today, minus what was decided (unless its check failed) or snoozed
 const quiet = (id) => {

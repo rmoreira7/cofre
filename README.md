@@ -10,6 +10,12 @@ A personal finance PWA that runs entirely on the phone.
 - Binance, when the rules file carries a read-only key: the phone signs the request itself (WebCrypto HMAC) and adds the
   wallets' total, in BRL at Binance's public BTC/BRL price, to Patrimônio. The watcher cannot (Binance refuses US
   addresses, where GitHub's runners are).
+- Bitcoin, when the rules file carries a purchase (`btc`): Carteira compares it with Binance's public price, and the watcher
+  sends one message each time the price crosses ±10% of what was paid (`src/lib/btc.js`).
+- The eye on Início hides every amount in the whole app (`src/ui/mask.js`). It masks the drawn text only: what is sent to
+  Telegram or Google Agenda keeps the real numbers.
+- Installments brought forward ("antecipar") go on the bill they were paid with, and count as spending in the month they
+  were due in, so they never eat the current cycle's target (`bringForward` in `src/lib/cardtx.js`).
 
 ## Leak gate
 
