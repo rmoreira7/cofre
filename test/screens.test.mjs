@@ -129,13 +129,64 @@ test("Agenda: card bills (open and installments ahead), contas do mês with paid
   assert.match(home.screen.subs.find((x) => x.id === "summary").render(home.screen.context(ctx), ctx), /data-go="home:agenda"/);
 });
 
-test("Rendimentos counts the joint account with the others: one total, no card apart", () => {
-  const html = investments.subs.find((x) => x.id === "income").render(investments.context(ctx), ctx);
-  assert.match(html, /Histórico, medido/);
-  assert.match(html, /data-hb="itau"/);
+test("Rendimentos opens on the measured month, the joint account counted with the others; a tapped month replaces it", () => {
+  const sub = investments.subs.find((x) => x.id === "income"), t = investments.context(ctx);
+  const html = sub.render(t, ctx);
+  assert.ok(html.indexOf("Novembro, até agora") >= 0 && html.indexOf("Novembro, até agora") < html.indexOf("No ritmo de hoje"));
   assert.match(html, /conjunta/);
-  assert.match(html, /<b>Total<\/b>/);
-  assert.doesNotMatch(html, /Conta conjunta<\/div>|Seu total/);
+  const total = Object.values(t.history[0].banks).reduce((a, b) => a + b.measured, 0);
+  assert.match(html, new RegExp(`<span class="big">R\\$ ${Math.round(total)}</span>`));
+  const two = { ...t, history: [{ ...t.history[0], month: "2026-10", partial: true, banks: { xp: { measured: 77, estimated: null } } }, { ...t.history[0], partial: false }] };
+  const pane = {};
+  sub.bind(pane, two, ctx, { repaint() {} });
+  pane.onclick({ target: { closest: () => ({ dataset: { im: "2026-10" } }) } });
+  const oct = sub.render(two, ctx);
+  assert.match(oct, /<span class="big">R\$ 77<\/span>/);
+  assert.match(oct, /sem comparação neste mês/);
+  assert.doesNotMatch(oct, /do esperado/);
+  sub.enter();
+  assert.match(sub.render(two, ctx), /Novembro, até agora/);
+});
+
+test("Rendimentos: the ratio to the expected leaves out a bank with no estimate, and names it", async () => {
+  const { monthTotals } = await import("../src/screens/investments/income.js");
+  const s = monthTotals({ banks: { xp: { measured: 90, estimated: 100 }, itau: { measured: 50, estimated: null } } });
+  assert.deepEqual(s, { measured: 140, ratio: 0.9, without: ["itau"] });
+});
+
+test("Carteira: every title is counted, daily-liquidity ones too, and they add up by issuer", async () => {
+  const { byIssuer, showBank } = await import("../src/screens/investments/wallet.js");
+  const sub = investments.subs.find((x) => x.id === "wallet"), t = investments.context(ctx);
+  const daily = { issuer: "Emissor E", balance: 700, cdi: 100, rate: "100% CDI", due: "2031-10-28", liquid: true };
+  const banks = t.wealth.banks.map((b) => (b.label === "itau" ? { ...b, positions: [...b.positions, daily] } : b));
+  const html = sub.render({ ...t, wealth: { ...t.wealth, banks } }, ctx);
+  const row = html.slice(html.indexOf('data-bank="itau"'));
+  assert.match(row.slice(0, 400), /2 títulos/);
+  const [e] = byIssuer(banks.find((b) => b.label === "itau"));
+  assert.deepEqual([e.n, e.sum, e.due, e.rate], [2, 5700, "2027-11-22", "100 a 110% CDI"]);
+  assert.equal(byIssuer(banks.find((b) => b.label === "nubank"))[0].due, null);
+  showBank("xp");
+  assert.match(sub.render(t, ctx), /data-bank="xp" open/);
+  showBank(null);
+});
+
+test("Carteira: crypto, foreign and near-empty banks keep a line", () => {
+  const sub = investments.subs.find((x) => x.id === "wallet"), t = investments.context(ctx);
+  const bank = (label, name, total, extra = {}) => ({ label, name, total, invested: 0, checking: total, household: 0, crypto: 0, positions: [], foreign: [], reserved: [], ...extra });
+  const html = sub.render({ ...t, wealth: { ...t.wealth, banks: [...t.wealth.banks, bank("binance", "Binance", 900, { crypto: 900 }), bank("neon", "Neon", 0.5), bank("wise", "Wise", 0, { foreign: [{ currency: "USD", amount: 12.5, brl: null }] })] } }, ctx);
+  assert.match(html, /<b>Binance<\/b><small>Spot e Earn flexível/);
+  assert.match(html, /Menos de R\$ 10: Neon R\$ 0,50</);
+  assert.match(html, /USD 12,50 · sem cotação/);
+});
+
+test("Regras: the concentration comes first, the FGC warns past the limit, the calculator answers", async () => {
+  const { verdict } = await import("../src/screens/investments/rules.js");
+  const sub = investments.subs.find((x) => x.id === "rules"), t = investments.context(ctx);
+  const html = sub.render({ ...t, mat: { ...t.mat, conc: [{ issuer: "Emissor B", bank: "xp", share: 0.5, joint: false }] }, guarantee: { limit: 250000, issuers: [{ issuer: "Emissor B", amount: 260000, share: 1.04, over: true, banks: ["xp"], joint: false }] } }, ctx);
+  assert.ok(html.indexOf("Emissor B é 50%") < html.indexOf("Para reinvestir"));
+  assert.match(html, /10,0 mil acima: mova para outro emissor/);
+  assert.match(verdict(0.1365, { cdb: 2, h: 2, lca: 88 }), /CDB ganha.*91,8%/);
+  assert.match(verdict(0.1365, { cdb: 2, h: 0, lca: 95 }), /LCA ganha.*exige 9 meses/);
 });
 
 test("the receita of a maturity: Próximos 30 dias, Vencimentos and the decision card", () => {
@@ -148,9 +199,9 @@ test("the receita of a maturity: Próximos 30 dias, Vencimentos and the decision
   assert.ok(mat.earn.est, "a CDI bond with today's CDI gets the estimate");
 });
 
-test("Rendimentos: last year's 31/12 balances until December; this year's from December on", async () => {
+test("Carteira: last year's 31/12 balances until December; this year's from December on", async () => {
   const { keepYearEnd } = await import("../src/lib/yearend.js");
-  const inc = investments.subs.find((x) => x.id === "income");
+  const inc = investments.subs.find((x) => x.id === "wallet");
   const t = investments.context(ctx);
   const yearEnd = keepYearEnd(keepYearEnd({}, data.snapshot, "2025-12-31"), data.snapshot, "2026-11-20");
   const nov = inc.render(t, { ...ctx, data: { ...data, yearEnd } });

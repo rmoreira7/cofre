@@ -108,7 +108,7 @@ export function monthlyPayment(snapshot, m, due) {
 
 export const monthlyId = (m, due) => `mon:${m.name}:${due.slice(0, 7)}`;
 // Paid as far as the app can tell: the charge is in the data, or you marked it paid (Decisões or Telegram). Your mark
-// counts because the data can miss a charge for good: Meu Pluggy dropped the 27/11/26 Google One from the Nubank card.
+// counts because a card charge can reach the data days late (measured on one card: half within 1.2 days, the slowest 4.2).
 export function monthlyPaid(snapshot, m, due, records = null) {
   const p = monthlyPayment(snapshot, m, due);
   if (p) return p;

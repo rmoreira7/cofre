@@ -17,14 +17,12 @@ let filter = "365";
 
 export function render(t) {
   const { mat, lad, reserve } = t;
-  const sub = mat.total ? `${[...new Set(mat.rows.map((r) => bankName(r.bank) + (r.joint ? " (conjunta)" : "")))].join(" + ")} · ${mil(mat.total)}` : "";
-  return `    <div class="row mb10"><div class="sub">${esc(sub)}</div><span class="row"><button class="lnk" data-a="gcal">${CAL_ICON} Google Agenda</button><button class="lnk muted" data-a="ics">.ics</button></span></div>
-    <div class="muted sm mb10" data-gstat role="status"></div>
-    <div class="card muted sm" data-icshint hidden>${ICS_HINT}</div>
-    ${lad.total ? ladderCard(lad, reserve, t.kept) : ""}
+  return `${lad.total ? ladderCard(lad, reserve, t.kept, mat.total) : ""}
     <div class="seg">${[["90", "90 dias"], ["365", "12 meses"], ["all", "Todos"]].map(([f, l]) => `<button data-f="${f}" class="${f === filter ? "on" : ""}">${l}</button>`).join("")}</div>
     <div class="card" data-list></div>
-`;
+    <div class="card"><div class="row"><span><b>Levar para a agenda</b><small class="block">vencimentos, faturas e renovações</small></span><span class="nw"><button class="lnk" data-a="gcal">${CAL_ICON} Google</button><button class="lnk muted" data-a="ics">.ics</button></span></div>
+      <div class="muted sm" data-gstat role="status"></div>
+      <div class="muted sm mt8" data-icshint hidden>${ICS_HINT}</div></div>`;
 }
 
 export function bind(pane, t, ctx) {
@@ -46,7 +44,7 @@ export function bind(pane, t, ctx) {
     const g = ctx.data.gcal;
     if (!g?.clientId) { ctx.go("settings", "connections"); return; }
     if (syncing) return;
-    syncing = true; gstat.className = "muted sm mb10"; gstat.textContent = "Entrando no Google…";
+    syncing = true; gstat.className = "muted sm mt8"; gstat.textContent = "Entrando no Google…";
     try {
       const token = await requestToken({ clientId: g.clientId, scope: SCOPE });
       gstat.textContent = "Enviando para a agenda…";
@@ -58,10 +56,10 @@ export function bind(pane, t, ctx) {
       for (const e of want) if (e.extendedProperties.private.kind in kinds) kinds[e.extendedProperties.private.kind]++;
       const what = [kinds.maturity && `${kinds.maturity} vencimentos`, kinds.bill && `${kinds.bill} faturas`, kinds.renewal && `${kinds.renewal} renovações`].filter(Boolean).join(", ");
       const bits = [r.added && `${r.added} novos`, r.updated && `${r.updated} atualizados`, r.removed && `${r.removed} removidos`].filter(Boolean);
-      gstat.className = "ok sm mb10";
+      gstat.className = "ok sm mt8";
       gstat.textContent = `Agenda Cofre em dia: ${what || "nada pela frente"}${bits.length ? ` (${bits.join(", ")})` : ", nada mudou"}.`;
     } catch (e) {
-      gstat.className = "bad sm mb10";
+      gstat.className = "bad sm mt8";
       gstat.textContent = e.status === 403 ? "O Google recusou: confira se a Google Calendar API está ativa e o escopo calendar.app.created foi adicionado." : e.message;
     } finally { syncing = false; }
   };
@@ -78,20 +76,18 @@ export function bind(pane, t, ctx) {
 const ICS_HINT = `<b>Na cor Tangerina, no Google Agenda:</b> no computador, em calendar.google.com, crie uma agenda <b>Cofre</b> e mude a cor dela para <b>Tangerina</b> (uma vez só). Depois: Configurações › Importar e exportar › escolha o arquivo e a agenda Cofre. Importar de novo atualiza os eventos, sem duplicar.`;
 const CAL_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>`;
 const termTxt = (m) => (m % 12 === 0 ? `${m / 12} ${m === 12 ? "ano" : "anos"}` : `${m} meses`);
-const pc = (x) => pct(x * 100, 1);
 const toneOf = (share, t) => (Math.abs(share - t) <= 0.03 ? "on" : share > t ? "over" : "under");
 
 // The ladder: one bar per rung against the equal share, and a thin one for where the plan lands in 12 months. The
 // daily-liquidity reserve is not a rung: one line under it.
-function ladderCard(l, reserve, kept = 0) {
+function ladderCard(l, reserve, kept = 0, total = 0) {
   const t = 1 / l.now.length, plan = l.plan.length > 0, p0 = (x) => pct(x * 100, 0);
   const scale = Math.max(t, ...l.now.map((r) => r.share), ...(plan ? l.with : [])) * 1.05;
   return `<div class="card">
-    <div class="row"><div class="label">Escada de vencimentos</div><span class="muted sm">meta ${pc(t)} cada</span></div>
+    <div class="row"><div class="label">Escada · ${mil(total)}</div><span class="muted sm">meta ${p0(t)} cada</span></div>
     <div class="r2 hd"><span></span><span></span><span>hoje</span><span>${plan ? `${MES[Number(l.end.slice(5, 7)) - 1]}/${l.end.slice(2, 4)}` : ""}</span></div>
     ${l.now.map((r, k) => `<div class="r2"><span class="k">${r.label}</span><div class="bars"><i class="${toneOf(r.share, t)}" style="width:${(r.share / scale) * 100}%"></i>${plan ? `<i class="fut" style="width:${(l.with[k] / scale) * 100}%"></i>` : ""}<u style="left:${(t / scale) * 100}%"></u></div><b>${p0(r.share)}</b><span class="muted">${plan ? p0(l.with[k]) : ""}</span></div>`).join("")}
-    <div class="muted sm mt6">Barra cheia: hoje (laranja sobra, azul falta). ${plan ? "Barra fina: em 12 meses, seguindo o plano. " : ""}Traço: meta.</div>
-    ${plan ? `<div class="muted sm">Sem o plano, o maior degrau seria ${p0(Math.max(...l.without))}; com ele, ${p0(Math.max(...l.with))}.</div>` : ""}
+    <div class="lg mt6"><span><i style="background:var(--warn)"></i>sobra</span><span><i style="background:var(--c-travel)"></i>falta</span>${plan ? '<span><i style="background:var(--ink-3)"></i>em 12 meses, com o plano</span>' : ""}</div>
     ${reserve > 0 ? `<div class="muted sm mt6">Fora da escada: reserva diária no Nubank, <b class="ink">${brl(reserve)}</b>${kept ? ` livres e ${brl(kept)} separados para a fatura` : ""}.</div>` : ""}
   </div>`;
 }
