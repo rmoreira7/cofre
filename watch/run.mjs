@@ -158,4 +158,9 @@ if (dry) {
   const r = await sendAll(tg, state, { today, withState, reports, urgent: d.urgent, week, close, warns });
   console.log(`sent: ${r.sent}, failed: ${r.failed}`);
 }
+// The last step: this run is complete (src/lib/watchdog.js). After a day without one, say that it is back.
+if (withState && !dry) {
+  if (state.runWarned) { await tg.send("✅ <b>O aviso diário voltou</b>").catch(() => null); delete state.runWarned; }
+  state.run = { at: new Date().toISOString() };
+}
 if (withState && !dry) { pruneMessages(state, today); await save(statePath, state, stateKey); }

@@ -93,11 +93,21 @@ export function monthlyDue(m, today, snapshot = null) {
   }
   return null;
 }
+// A charge on the card can reach the data days after it was made: until CARD_WAIT days past its date it is only waiting
+// for the bank, then it is late, and stays so until CARD_LATE. monthlyDue has already moved on to the next month by then,
+// so both are listed.
+export const CARD_WAIT = 5, CARD_LATE = 10;
+function overdueCard(m, today, snapshot) {
+  if (!m.card || !m.day || !snapshot) return null;
+  const y = Number(today.slice(0, 4)), mo = Number(today.slice(5, 7));
+  const due = [dueIn(y, mo, m.day), mo === 1 ? dueIn(y - 1, 12, m.day) : dueIn(y, mo - 1, m.day)].find((d) => { const n = daysBetween(d, today); return n > 3 && n <= CARD_LATE; });
+  return due && !monthlyPayment(snapshot, m, due) ? { ...m, due, days: daysBetween(today, due) } : null;
+}
 export const nextMonthly = (list, today, snapshot = null) => (list || []).flatMap((m) => {
-  const due = monthlyDue(m, today, snapshot);
+  const due = monthlyDue(m, today, snapshot), old = overdueCard(m, today, snapshot);
   if (!due) return [];
   const last = m.every ? paymentsOf(snapshot, m)[0] : null;
-  return [{ ...m, due, days: daysBetween(today, due), ...(last && { amount: m.amount ?? last.amount, last }) }];
+  return [...(old ? [old] : []), { ...m, due, days: daysBetween(today, due), ...(last && { amount: m.amount ?? last.amount, last }) }];
 });
 
 // The transaction that paid a monthly bill due on `due`: matched by description, from 25 days before to 3 after.
@@ -159,9 +169,9 @@ export function candidates(v, { lad, renewals = [], monthly = [], snapshot = nul
   for (const e of v.guarantee?.issuers.filter((x) => x.over) || []) out.push({ id: `fgc:${e.issuer}`, kind: "fgc", title: `Tirar o excesso de ${e.issuer}`, issuer: e.issuer, due: today, days: 0, amount: e.over, joint: e.joint, detail: { total: e.amount } });
   for (const r of upcomingRenewals(renewals, today, RENEWAL_WINDOW)) out.push({ id: `ren:${r.name}:${r.date}`, kind: "renewal", title: `${r.name} renova`, name: r.name, due: r.date, days: r.days, amount: r.amount ?? null, every: r.every, detail: r.note || null });
   for (const m of nextMonthly(monthly, today, snapshot)) {
-    // On a credit card it is charged by itself (YouTube, Google One): nothing to decide while it is due. Past its day with
-    // no charge in the data, it opens so you can confirm it from the card's own app (the data can miss a charge).
-    if (m.days > BILL_WINDOW || (m.card && m.days >= 0) || monthlyPayment(snapshot, m, m.due)) continue;
+    // On a credit card it is charged by itself (YouTube, Google One): nothing to decide while it is due. CARD_WAIT
+    // days past its date with no charge in the data, it opens so you can confirm it from the card's own app.
+    if (m.days > BILL_WINDOW || (m.card && m.days > -CARD_WAIT) || monthlyPayment(snapshot, m, m.due)) continue;
     out.push({ id: monthlyId(m, m.due), kind: "monthly", title: `${m.card ? "Confirmar" : "Pagar"} ${m.name}`, name: m.name, due: m.due, days: m.days, amount: m.amount ?? null, match: m.match || [], ...(m.card && { card: true }), detail: m.note || null });
   }
   return out.sort((a, b) => a.days - b.days || (b.amount || 0) - (a.amount || 0));

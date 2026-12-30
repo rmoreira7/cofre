@@ -188,3 +188,11 @@ export function monthlyHistory(log, perMonth = {}) {
     return { ...x, bd, partial: x.from.slice(0, 7) === x.month, banks };
   });
 }
+
+// What is left of the monthly income after inflation. ipcaYear: % over the last 12 months. eaten = what only keeps the
+// balance's buying power; year = the real return per year, after tax. Null without the rate or the income.
+export function realReturn(all, ipcaYear) {
+  if (!Number.isFinite(ipcaYear) || !(all?.balance > 0) || !(all.net > 0)) return null;
+  const y = 1 + ipcaYear / 100, eaten = all.balance * (y ** (1 / 12) - 1);
+  return { eaten, real: all.net - eaten, year: (1 + all.net / all.balance) ** 12 / y - 1 };
+}

@@ -3,6 +3,7 @@
 // CDI (each position taxed at its own maturity bracket). Every bank counts, the joint account (tagged) too.
 import { brl, pct, esc, ddmm, MES, MESES } from "../../lib/format.js";
 import { BANKS, bankName } from "../../lib/model.js";
+import { realReturn } from "../../lib/income.js";
 
 export const id = "income";
 export const label = "Rendimentos";
@@ -16,7 +17,7 @@ const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 export function render(t) {
   const x = t.income;
   if (!x?.all.n) return '<div class="card empty"><b>Sem aplicações</b>Nenhuma aplicação nas contas conectadas.</div>';
-  return `${monthCard(t.history, x, t.today)}${paceCard(x, t.left?.avg?.salary)}${how(t.history, x)}`;
+  return `${monthCard(t.history, x, t.today)}${paceCard(x, t.left?.avg?.salary, t.ipca)}${how(t.history, x)}`;
 }
 
 export function bind(pane, t, ctx, { repaint }) {
@@ -57,12 +58,24 @@ function monthCard(hist, x, today) {
     </div>`;
 }
 
-function paceCard(x, salary) {
+// The income after tax, split in what only makes up for inflation and what is left. Without the IPCA, nothing.
+function realPart(o, ipca) {
+  const r = realReturn(o, ipca?.year);
+  if (!r) return "";
+  const dot = (c) => `<i class="bankdot" style="background:var(${c})"></i>`, bad = r.real < 0;
+  return `${r.eaten > 0 && !bad ? `<div class="split2"><i style="flex:${r.eaten};background:var(--ink-3)"></i><i style="flex:${r.real};background:var(--ok)"></i></div>` : ""}
+      <div class="list"><div><span class="l"><span>${dot("--ink-3")}Só repõe a inflação</span><small>IPCA de ${pct(ipca.year, 2)} em 12 meses, até ${MES[Number(ipca.month.slice(5)) - 1]}/${ipca.month.slice(2, 4)}</small></span><b class="nw">${brl(r.eaten)}</b></div>
+      <div><span class="l"><span>${dot(bad ? "--bad" : "--ok")}<b>Ganho real</b></span><small>${bad ? "seu dinheiro perde poder de compra" : "o que aumenta seu poder de compra"}</small></span><b class="nw ${bad ? "bad" : "ok"}">${brl(r.real)}</b></div></div>
+      <div class="muted sm">Depois do IR e da inflação, rende <b class="ink">${pct(r.year * 100)} ao ano</b>.</div>`;
+}
+
+function paceCard(x, salary, ipca) {
   const o = x.all, gain = `<div class="yl"><span><b>Ganho até hoje</b><small>nos títulos que você tem agora, já sem IR</small></span><b class="nw ${o.gain < 0 ? "bad" : "ok"}">${o.gain < 0 ? "− " : "+ "}${brl(Math.abs(o.gain))}</b></div>`;
   if (!x.cdiDaily || !(o.net > 0)) return `<div class="card"><div class="label">No ritmo de hoje</div><div class="muted sm mt6">Sem a taxa do CDI de hoje: atualize para estimar o rendimento por mês.</div>${gain}</div>`;
   return `<div class="card"><div class="label">No ritmo de hoje</div>
       <div class="hero-row mt6"><span class="kpi">≈ ${brl(o.net)}</span><span class="muted">/mês líquido</span></div>
       <div class="muted sm">${pct((o.net / o.balance) * 100, 2)} ao mês${salary ? ` · ${pct((o.net / salary) * 100, 0)} do seu salário` : ""}${x.cdiAnnual ? ` · CDI ${pct(x.cdiAnnual * 100, 2)} a.a.` : ""}</div>
+      ${realPart(o, ipca)}
       ${gain}</div>`;
 }
 

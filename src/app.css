@@ -323,3 +323,8 @@ form.edit{border:1px solid var(--line);border-radius:12px;padding:4px 12px 10px;
 .btc .seg{margin:16px 0 0}.tr{margin-top:14px;touch-action:pan-y;user-select:none;-webkit-user-select:none}.tr .curve{margin-top:4px}
 .ckey i.dash,.ckey i.dots{height:0;background:none;border-top:2px dashed var(--ink-3)}.ckey i.dots{border-top-style:dotted}
 .det{margin-top:12px;border-top:1px solid var(--line)}.det>summary{display:flex;justify-content:space-between;align-items:center;padding:12px 0 2px;font-size:14px;font-weight:650;cursor:pointer}.det .list>div{gap:10px}.det .ind{padding-left:14px;font-size:13.5px}
+
+/* 0.53.0: waiting for the bank, real return, the daily run's row, a trip's dollars */
+.tl .t .chip{align-self:flex-start;width:fit-content}.chip.wait{background:var(--surface-2);color:var(--ink-2)}
+.split2{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden;margin:14px 0 4px}
+div.conn{cursor:default}.mb8{margin-bottom:8px}.blk{display:block}.blk input{padding:0}

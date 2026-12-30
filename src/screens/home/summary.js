@@ -1,25 +1,34 @@
 // Início › Resumo (mock inicio-vencimentos-v1, approved 2026-12-24): Patrimônio by bank first, then the cycle and Decisões
 // (always shown, so an empty board reads "em dia"). Each card opens the sub-tab where it is dealt with, marked only by the
 // › on its right edge. No card for the bills: Decisões and Próximos 30 dias already have them.
-import { brl, mil, pct, ddmm, esc, MES } from "../../lib/format.js";
+import { brl, mil, pct, ddmm, esc, MES, when as asOf } from "../../lib/format.js";
 import { BANKS } from "../../lib/model.js";
 import { showBank } from "../investments/wallet.js";
 import { agendaRow } from "../../ui/agenda.js";
 import { agendaTotals } from "../../lib/agenda.js";
 import { paceLabel } from "../../lib/pace.js";
 import { tripChip } from "../spend/trips.js";
+import { runMissing } from "../../lib/watchdog.js";
 
 export const id = "summary";
 export const label = "Resumo";
 
-export function render(t) {
+export function render(t, ctx) {
   const { v, board, upcoming = [] } = t;
   return `${wealthSummary(v)}
+    ${watchAlert(ctx)}
     ${cycleSummary(v)}
     ${decisionsSummary(board.open, upcoming)}
     ${timelineCard(v.timeline)}
     ${(v.projects || []).map((p) => tripRow(p, v.today)).join("")}
     ${foundSummary(v.recurring)}`;
+}
+
+// Only when the daily Telegram message stopped, and only after this phone has asked: offline it cannot know.
+export const watchStopped = (ctx) => Boolean(ctx?.sync && !ctx.sync.err && runMissing(ctx.data?.watchRun));
+function watchAlert(ctx) {
+  return watchStopped(ctx) ? `<button class="card tap-card sum-card alert-card" data-watchdog data-go="settings:connections"><div class="label">Aviso diário parado</div>
+      <div class="mt6">Último aviso: ${asOf(ctx.data.watchRun).text}. Confira as decisões aqui no app.</div></button>` : "";
 }
 
 const money = (n) => brl(n, Math.abs(n) < 100 ? 2 : 0);
@@ -65,6 +74,7 @@ function cycleSummary(v) {
   const { spent, over } = m;
   // Later installments paid now: outside the target, they belong to the months they were due in (src/lib/cardtx.js).
   const brought = v.cards.reduce((a, c) => a + (c.brought || 0), 0);
+  const later = (v.bills || []).filter((b) => !b.open).reduce((a, b) => a + b.amount, 0); // the same total as Gastos › Parcelas
   const p = m.target ? (spent / m.target) * 100 : 0;
   const free = over ? `<b class="bad">${brl(spent - m.target)} acima da meta</b>` : `${brl(v.pace ? v.pace.perDay : m.perDay)}/dia livre até ${ddmm(m.end)}`;
   return `<button class="card tap-card sum-card" data-go="spend:cycle">
@@ -75,7 +85,7 @@ function cycleSummary(v) {
       <div class="muted sm">Pix e conta ${brl(m.accountSpent)}${v.pace?.committedTotal ? ` · ainda vêm ${brl(v.pace.committedTotal)} de contas` : ""}</div>
       ${weekRow(v.week)}
       ${brought > 0 ? `<div class="brought"><span>Antecipado de faturas futuras<b>${brl(brought)}</b></span><span class="chip ok">já pago</span></div>` : ""}
-      ${v.installments?.total > 0 ? `<div class="muted sm mt6">${brl(v.installments.total)} já parcelado nas próximas faturas</div>` : ""}
+      ${later > 0 ? `<div class="muted sm mt6">${brl(later)} já parcelado nas próximas faturas</div>` : ""}
     </button>`;
 }
 

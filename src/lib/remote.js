@@ -12,7 +12,7 @@ export async function pullWatcher({ repo, key, fetch = globalThis.fetch }) {
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(r.status === 403 ? "limite do GitHub, tento de novo depois" : `GitHub ${r.status}`);
   const s = await unseal(await r.text(), key);
-  return { decisions: s.decisions || {}, undone: s.undone || {} };
+  return { decisions: s.decisions || {}, undone: s.undone || {}, run: s.run || null };
 }
 
 // The laptop's rules file, published sealed to the same secret gist (rules.enc), with rules.at beside it: a few

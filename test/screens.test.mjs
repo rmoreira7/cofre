@@ -74,27 +74,29 @@ for (const s of [home, spend, investments, projection, settings]) {
   });
 }
 
-test("Fatura: one bar per bill, the open one first; a tapped month lists its lines; opening the tab again resets it", () => {
-  const t = spend.context(ctx), bills = spend.subs.find((x) => x.id === "bills");
+test("Fatura: only the open bill, with a way to Parcelas; Parcelas: one bar per later bill, a tapped one lists its lines", () => {
+  const t = spend.context(ctx), bills = spend.subs.find((x) => x.id === "bills"), ahead = spend.subs.find((x) => x.id === "installments");
   const open = bills.render(t, ctx);
   assert.match(open, /Fatura de dez\/26/);
-  assert.deepEqual([...open.matchAll(/data-bm="([^"]+)" class="(sel)?"/g)].map((m) => [m[1], m[2]]), [["2026-12", "sel"], ["2027-01", undefined], ["2027-02", undefined]]);
-  assert.match(open, /R\$ 180 já parcelado nas próximas/);
+  assert.doesNotMatch(open, /data-bm=/);
+  assert.match(open, /data-go="spend:installments"[\s\S]*R\$ 180<\/b> já parcelado nas próximas/);
+  const first = ahead.render(t, ctx);
+  assert.deepEqual([...first.matchAll(/data-bm="([^"]+)" class="(sel)?"/g)].map((m) => [m[1], m[2]]), [["2027-01", "sel"], ["2027-02", undefined]]);
+  assert.match(first, /<span class="pl">2\/3<\/span>/);
+  assert.doesNotMatch(first, /Restaurante Teste/);
   const pane = {};
-  bills.bind(pane, t, ctx, { repaint() {} });
-  pane.onclick({ target: { closest: (sel) => (sel === "[data-bm]" ? { dataset: { bm: "2027-01" } } : null) } });
-  const jan = bills.render(t, ctx);
-  assert.match(jan, /Fatura de jan\/27/);
-  assert.match(jan, /<span class="pl">2\/3<\/span>/);
-  assert.doesNotMatch(jan, /Restaurante Teste/);
-  bills.enter();
-  assert.match(bills.render(t, ctx), /Fatura de dez\/26/);
+  ahead.bind(pane, t, ctx, { repaint() {} });
+  pane.onclick({ target: { closest: (sel) => (sel === "[data-bm]" ? { dataset: { bm: "2027-02" } } : null) } });
+  assert.match(ahead.render(t, ctx), /Fatura de fev\/27/);
+  ahead.enter();
+  assert.match(ahead.render(t, ctx), /Fatura de jan\/27/);
+  assert.match(ahead.render({ ...t, bills: t.bills.filter((m) => m.open) }, ctx), /Nada parcelado/);
 });
 
-test("Gastos has five pills; Buscar has none and opens from the title bar", async () => {
+test("Gastos has six pills; Buscar has none and opens from the title bar", async () => {
   const { subTabs } = await import("../src/ui/tabbed.js");
   const pills = [...subTabs(spend.subs, "cycle", {}).matchAll(/data-sub="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(pills, ["cycle", "groups", "bills", "trips", "history"]);
+  assert.deepEqual(pills, ["cycle", "groups", "bills", "installments", "trips", "history"]);
   assert.match(spend.head(ctx), /class="icon-btn" data-sub="search"/);
   assert.match(spend.head({ ...ctx, sub: () => "search" }), /class="icon-btn on" data-sub="search"/);
 });
@@ -293,4 +295,19 @@ test("Carteira: the Bitcoin card needs the purchase and a price; dollars first, 
   assert.equal((html.match(/data-chart=/g) || []).length, 2);
   assert.match(card({}), /próxima atualização/); // a snapshot from before the charts
   assert.doesNotMatch(card({ days }) + card({}), /NaN|undefined/);
+});
+
+test("0.53.0: the stopped daily run shows on Início only after a sync; the real return; the trip in dollars", () => {
+  const sum = home.subs.find((x) => x.id === "summary"), t = home.context(ctx), old = { ...data, watchRun: "2020-01-01T11:00:00Z" };
+  assert.match(sum.render(t, { ...ctx, data: old, sync: { at: new Date(), err: null } }), /Aviso diário parado/);
+  assert.doesNotMatch(sum.render(t, { ...ctx, data: old, sync: { at: new Date(), err: "sem rede" } }), /Aviso diário parado/);
+  assert.doesNotMatch(sum.render(t, { ...ctx, data: old }), /Aviso diário parado/);
+  const inc = investments.subs.find((x) => x.id === "income"), it = investments.context(ctx);
+  assert.doesNotMatch(inc.render(it, ctx), /Ganho real/);
+  assert.match(inc.render({ ...it, ipca: { year: 4.5, month: "2026-10" } }, ctx), /IPCA de 4,50% em 12 meses, até out\/26[\s\S]*Ganho real/);
+  const trips = spend.subs.find((x) => x.id === "trips"), p = { id: "t", name: "Viagem Teste", start: "2027-03-01", end: "2027-03-10", card: 0, billed: 0, open: 0, ahead: 0, outside: 0, total: 0, buys: [], extras: [{ name: "Hotel", amount: 200, currency: "USD", brl: 1000 }] };
+  const html = trips.render({ projects: [p], today }, ctx);
+  assert.match(html, /US\$ 1\.400,00<\/span><span class="muted">para comprar/);
+  assert.match(html, /10 dias × US\$ 120/);
+  assert.match(trips.render({ projects: [p], today }, { ...ctx, data: { ...data, settings: { tripDaily: { t: 50 } } } }), /10 dias × US\$ 50/);
 });

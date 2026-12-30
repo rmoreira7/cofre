@@ -3,6 +3,7 @@
 import { parseRulesFile, rulesSummary, exportUserOverrides, entityOf } from "../../lib/categorize.js";
 import { brl, esc, when, nextSync, MES, ddmm, daysBetween, localToday } from "../../lib/format.js";
 import { itemStatus, BANKS, bankName, primaryEntity } from "../../lib/model.js";
+import { runMissing } from "../../lib/watchdog.js";
 import { download } from "../../ui/shell.js";
 
 export const id = "connections";
@@ -136,7 +137,7 @@ function connections(ctx, d) {
   const free = Object.keys(BANKS).filter((k) => !BANKS[k].notPluggy && !creds.items.some((i) => i.label === k));
   return `<div class="card">
     ${rows}
-    ${binanceRow(d)}
+    ${binanceRow(d)}${watchRow(d, ctx.sync)}
     <div class="muted sm mt6">O Pluggy sincroniza cada banco ~1×/dia. Compras no cartão podem levar 1–2 dias para aparecer (mais no fim de semana).</div>
     <div class="muted mt6" data-p>${ctx.progress || ""}</div>
     <button class="btn" data-a="refresh">Atualizar agora</button>
@@ -205,6 +206,15 @@ function gcalCard(d) {
     <div class="field"><span>Última sincronização</span><span>${esc(last)}</span></div>
     <div class="row mt10"><button class="lnk" data-go="investments:maturities">Sincronizar em Vencimentos ›</button><button class="lnk bad" data-a="gcal-rm">Desligar</button></div>
   </div>`;
+}
+
+// The daily Telegram message (src/lib/watchdog.js): when it last ran, as far as this phone's last sync knows.
+function watchRow(d, sync) {
+  if (!d.rules?.sync) return "";
+  const at = d.watchRun, off = !sync || sync.err, out = !off && runMissing(at);
+  const [tone, chip] = !at ? ["", "aguardando"] : off ? ["", "sem conferir"] : out ? ["warn", "parado"] : ["ok", "ok"];
+  return `<div class="conn-row"><div class="conn"><i class="dot" style="background:var(${out ? "--warn" : "--ok"})"></i><span class="l"><span>Aviso diário</span><small${out ? ' class="stale"' : ""}>${at ? `último: ${when(at).text}` : "aparece depois do próximo aviso das 08:00"}</small></span>
+      <span class="chip ${tone}">${chip}</span><i></i></div>${out ? '<div class="muted sm mb8">O aviso das 08:00 não rodou. Vencimentos e faturas podem estar sem aviso no Telegram.</div>' : ""}</div>`;
 }
 
 // Binance is not a Pluggy connection (its read-only key comes in the rules file), but it is a row like the banks', there

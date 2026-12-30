@@ -6,6 +6,7 @@ import { decide, undo } from "../src/lib/decisions.js";
 import { forget, tsOf } from "../src/lib/sync.js";
 import { localToday } from "../src/lib/format.js";
 import { isNetworkError } from "./net.mjs";
+import { runWarning } from "../src/lib/watchdog.js";
 
 const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 export const KEEP_MESSAGES_DAYS = 60;
@@ -100,6 +101,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`taps: ${await applyTaps(state, tg, { chatId: need("TELEGRAM_CHAT_ID") })}`);
     console.log(`phone: ${await pullPhone(state, { gist: process.env.COFRE_PHONE_GIST, key })}`);
     console.log(`edited: ${await syncMessages(state, tg)}`);
+    const warn = runWarning(state);
+    if (warn) { await tg.send(warn); console.log("daily run missing: told"); }
   } catch (e) {
     if (!isNetworkError(e)) throw e;
     // Nothing saved: the offset stays put, so the next run fetches the same taps again.

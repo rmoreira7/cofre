@@ -147,3 +147,12 @@ test("maturityEarnings: several bonds add up; a missing invested amount means no
   assert.equal(maturityEarnings({ due: "2027-01-10", parts: [{ balance: 500, orig: null }] }, "2026-11-24"), null);
   assert.equal(maturityEarnings({ due: "2026-11-20", parts: [{ balance: 500, orig: 400, cdi: 100, bought: "2025-01-02" }] }, "2026-11-24", 0.05).est, null);
 });
+
+test("realReturn: what inflation eats and what is left; nothing without the rate", async () => {
+  const { realReturn } = await import("../src/lib/income.js");
+  const r = realReturn({ balance: 100000, net: 900 }, 6);
+  assert.ok(Math.abs(r.eaten - 486.76) < 0.01 && Math.abs(r.eaten + r.real - 900) < 1e-9);
+  assert.ok(Math.abs(r.year - (1.009 ** 12 / 1.06 - 1)) < 1e-12);
+  assert.ok(realReturn({ balance: 100000, net: 300 }, 6).real < 0);
+  assert.equal(realReturn({ balance: 100000, net: 900 }, undefined), null);
+});

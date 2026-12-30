@@ -2,9 +2,10 @@
 // already posted), the monthly bills paid by hand (with ✓ once the charge shows), renewals, maturities and the forecast
 // salary. Pure; Início shows the next 30 days of it and Início › Agenda up to 90.
 import { timeline } from "./model.js";
-import { nextMonthly, monthlyPaid, upcomingRenewals, renewalCharges } from "./decisions.js";
+import { CARD_WAIT, nextMonthly, monthlyPaid, upcomingRenewals, renewalCharges } from "./decisions.js";
 import { daysBetween } from "./format.js";
 
+const addDays = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const addMonths = (ym, n) => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const dueIn = (ym, day) => { const [y, m] = ym.split("-").map(Number); return `${ym}-${String(Math.min(day, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, "0")}`; };
 
@@ -29,7 +30,7 @@ export function agenda({ cards = [], bills = [], mat, salary = [], monthly = [],
   }
   for (const m of nextMonthly(monthly, today, snapshot)) {
     const paid = monthlyPaid(snapshot, m, m.due, records);
-    if (!paid && m.due < today) { out.push({ date: m.due, kind: "monthly", name: m.name, amount: -(m.amount || 0), pay: true, late: true, card: Boolean(m.card), note: m.note }); continue; }
+    if (!paid && m.due < today) { out.push({ date: m.due, kind: "monthly", name: m.name, amount: -(m.amount || 0), pay: true, ...(m.card && m.days > -CARD_WAIT ? { wait: addDays(m.due, CARD_WAIT) } : { late: true }), card: Boolean(m.card), note: m.note }); continue; }
     if (!inWindow(m.due) && !(paid && m.due >= today)) continue;
     out.push({ date: m.due, kind: "monthly", name: m.name, amount: -(paid?.amount ?? m.amount ?? 0), pay: true, approx: !paid, paid: paid?.date || null, card: Boolean(m.card), note: m.note });
   }

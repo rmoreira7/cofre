@@ -2,6 +2,8 @@ import { createVault, idbStorage, validPin, sealBackup, openBackup } from "./lib
 import { createBio } from "./lib/bio.js";
 import { createPluggy } from "./lib/pluggy.js";
 import { pullBinance } from "./lib/binance.js";
+import { watchStopped } from "./screens/home/summary.js";
+import { logDollars } from "./lib/tripmoney.js";
 import { btcQuote, btcHistory } from "./lib/btc.js";
 import { createMask } from "./ui/mask.js";
 import { DEFAULT_TARGET } from "./lib/spend.js";
@@ -24,7 +26,7 @@ import * as investments from "./screens/investments/index.js";
 import * as projection from "./screens/projection/index.js";
 import * as settings from "./screens/settings/index.js";
 
-export const APP_VERSION = "0.52.0";
+export const APP_VERSION = "0.53.0";
 const AUTO_LOCK_MS = 5 * 60 * 1000;
 const SCREENS = { home, spend, investments, projection, settings };
 
@@ -116,7 +118,8 @@ function syncDecisions({ force = false } = {}) {
         const local = { decisions: d.decisions || {}, undone: d.undone || {} };
         m = merge([local, w]);
         changed = !same(local, m);
-        return changed ? { ...d, ...m } : d;
+        const watchRun = w?.run?.at || d.watchRun || null;
+        return changed || watchRun !== (d.watchRun || null) ? { ...d, ...m, watchRun } : d;
       });
       // The contas do mês and renewals edited on the phone travel with the decisions (Ajustes › Contas).
       const lists = state.data.lists ? { lists: state.data.lists } : {};
@@ -147,7 +150,7 @@ function syncDecisions({ force = false } = {}) {
       syncing = null;
     }
     if (newRules) go(state.current);
-    else if (changed && state.current === "home") go("home");
+    else if (state.current === "home" && (changed || watchStopped(ctx) !== Boolean(document.querySelector("[data-watchdog]")))) go("home");
     else { const l = document.querySelector("[data-syncline]"); if (l) l.textContent = syncText(state.sync); }
     if (again) { again = false; return syncDecisions({ force: true }); }
   })();
@@ -187,6 +190,19 @@ async function cdi(prev) {
   }
 }
 
+// Inflation over the last 12 months, in % (IPCA, Central Bank, SGS series 13522), for the real return in Rendimentos.
+async function ipca(prev) {
+  try {
+    const r = await fetch("https://api.bcb.gov.br/dados/serie/bcdata.sgs.13522/dados/ultimos/1?formato=json");
+    if (!r.ok) throw new Error(r.status);
+    const [last] = await r.json(), year = Number(String(last.valor).replace(",", ".")), [, m, y] = last.data.split("/");
+    if (!(Math.abs(year) < 100)) throw new Error("bad value");
+    return { year, month: `${y}-${m}` };
+  } catch {
+    return prev || null;
+  }
+}
+
 async function refresh() {
   const c = state.data?.credentials;
   if (!c || state.busy) return;
@@ -214,7 +230,7 @@ async function refresh() {
       catch (e) { next.items.push({ label: "binance", error: e.message, status: null }); failed.push({ label: "binance", error: e.message }); }
     }
     next.fx = await rates(next, prev?.fx);
-    next.cdi = await cdi(prev?.cdi);
+    [next.cdi, next.ipca] = await Promise.all([cdi(prev?.cdi), ipca(prev?.ipca)]);
     // The public Bitcoin price, only with a purchase to compare it with; on failure the previous one stays, with its time.
     if (state.data.rules?.btc) {
       const [quote, days] = await Promise.all([btcQuote().catch(() => prev?.btc || null), btcHistory().catch(() => prev?.btc?.days || null)]);
@@ -227,7 +243,7 @@ async function refresh() {
     const h = me ? holdings(next, state.data.rules, me) : null;
     const log = (state.data.wealthLog || []).filter((w) => w.d !== localToday());
     if (h) log.push({ d: localToday(), banks: Object.fromEntries(h.banks.map((b) => [b.label, Math.round(b.total * 100) / 100])) });
-    await update((d) => ({ ...d, snapshot: next, wealthLog: log, invLog: logPositions(d.invLog, next, localToday()), yearEnd: keepYearEnd(d.yearEnd, next, localToday()) }));
+    await update((d) => ({ ...d, snapshot: next, wealthLog: log, usdLog: logDollars(d.usdLog, next, localToday()), invLog: logPositions(d.invLog, next, localToday()), yearEnd: keepYearEnd(d.yearEnd, next, localToday()) }));
     state.busy = false;
     say(failed.length ? `Falhou: ${failed.map((f) => bankName(f.label)).join(", ")} (mantidos os dados anteriores)` : "");
   } catch (e) {

@@ -162,21 +162,30 @@ test("a renamed card charge closes its conta: same store word, same amount to th
   assert.equal(monthlyPayment(charged("2026-12-05", "Pgt boleto"), short, "2026-12-10"), null, "a short first word (pgt) never matches by store");
 });
 
-test("a card conta the data never shows opens as Confirmar after its day, and your mark counts as paid", () => {
+test("a card conta the data never shows waits 5 days for the bank, then opens as Confirmar, and your mark counts as paid", () => {
   const empty = { items: [] };
   assert.ok(!candidates(v, { lad, monthly: [one], snapshot: empty, today: "2026-11-25" }).some((d) => d.kind === "monthly"), "before its day: nothing to decide");
-  const [d] = candidates(v, { lad, monthly: [one], snapshot: empty, today: "2026-11-30" }).filter((x) => x.kind === "monthly");
-  assert.deepEqual([d.id, d.title, d.card, d.days], ["mon:Conta Card:2026-11", "Confirmar Conta Card", true, -3]);
-  const records = decide({}, d, "done", { today: "2026-11-30" });
-  assert.equal(outcome(records[d.id], empty, { today: "2026-12-05" }).state, "manual", "your word stands: it never comes back as failed");
-  assert.equal(board([d], records, empty, { today: "2026-11-30" }).open.length, 0);
-  assert.deepEqual(monthlyPaid(empty, one, "2026-11-27", records), { date: "2026-11-30", amount: 9.99, manual: true });
+  assert.ok(!candidates(v, { lad, monthly: [one], snapshot: empty, today: "2026-12-01" }).some((d) => d.id === "mon:Conta Card:2026-11"), "4 days past: still waiting for the bank");
+  const [d] = candidates(v, { lad, monthly: [one], snapshot: empty, today: "2026-12-02" }).filter((x) => x.kind === "monthly");
+  assert.deepEqual([d.id, d.title, d.card, d.days], ["mon:Conta Card:2026-11", "Confirmar Conta Card", true, -5]);
+  const records = decide({}, d, "done", { today: "2026-12-02" });
+  assert.equal(outcome(records[d.id], empty, { today: "2026-12-07" }).state, "manual", "your word stands: it never comes back as failed");
+  assert.equal(board([d], records, empty, { today: "2026-12-02" }).open.length, 0);
+  assert.deepEqual(monthlyPaid(empty, one, "2026-11-27", records), { date: "2026-12-02", amount: 9.99, manual: true });
   assert.equal(monthlyPaid(empty, one, "2026-11-27", {}), null);
   const snoozed = decide({}, d, "snoozed", { today: "2026-11-30" });
   assert.equal(monthlyPaid(empty, one, "2026-11-27", snoozed), null, "snoozed is not paid");
-  const shown = (recs) => agenda({ cards: [], mat: { rows: [] }, monthly: [one], snapshot: empty, records: recs, today: "2026-11-30", days: 30 }).filter((e) => e.kind === "monthly");
-  assert.ok(shown({})[0].late, "no charge, no mark → late");
-  assert.equal(shown(records).length, 0, "marked paid → gone from the next 30 days");
+  const shown = (recs, today, snapshot = empty) => agenda({ cards: [], mat: { rows: [] }, monthly: [one], snapshot, records: recs, today, days: 30 }).filter((e) => e.kind === "monthly");
+  const [w] = shown({}, "2026-11-30");
+  assert.deepEqual([w.wait, w.late], ["2026-12-02", undefined], "no charge yet → waiting, with the day it turns late");
+  assert.deepEqual(shown({}, "2026-12-01").map((e) => [e.date, Boolean(e.wait)]), [["2026-11-27", true], ["2026-12-27", false]], "past the 3 days it stays, next to next month's");
+  assert.ok(shown({}, "2026-12-02")[0].late, "5 days with no charge, no mark → late");
+  assert.deepEqual(shown({}, "2026-12-08").map((e) => e.date), ["2026-12-27"], "gone after 10 days");
+  assert.deepEqual(shown(records, "2026-12-02").map((e) => e.date), ["2026-12-27"], "marked paid → gone");
+  const came = { items: [{ label: "nubank", accounts: [{ type: "CREDIT", transactions: [{ date: "2026-11-27T12:00:00Z", amount: 9.99, description: one.match[0] }] }] }] };
+  assert.deepEqual(shown({}, "2026-12-01", came).map((e) => e.date), ["2026-12-27"], "the charge arrived 4 days later → closed by itself");
+  const cash = { ...one, card: false };
+  assert.ok(agenda({ cards: [], mat: { rows: [] }, monthly: [cash], snapshot: empty, records: {}, today: "2026-11-28", days: 30 }).find((e) => e.kind === "monthly").late, "off the card: late at once, as before");
 });
 
 test("renewalCharges: a plan priced per month is charged on its day every month until it renews", async () => {

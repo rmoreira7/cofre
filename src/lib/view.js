@@ -52,6 +52,7 @@ export function buildView(data, today) {
     mat: maturityLadder(wealth, today),
     guarantee: fgc(wealth),
     income: investIncome(snap, rules, snap.cdi?.daily ?? null),
+    ipca: snap.ipca || null,
     daysTo: (iso) => daysBetween(today, iso),
   };
   for (const r of v.mat.rows) r.earn = maturityEarnings(r, today, snap.cdi?.daily ?? null);
