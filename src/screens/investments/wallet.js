@@ -3,12 +3,13 @@
 import { brl, mil, pct, ddmm, esc, when, daysBetween } from "../../lib/format.js";
 import { BANKS, AUTO_RENEW, bankName } from "../../lib/model.js";
 import { btcView, usd } from "../../lib/btc.js";
+import { trendCharts, bindTrend } from "./trend.js";
 import { yearEndSummary } from "../../lib/yearend.js";
 
 export const id = "wallet";
 export const label = "Carteira";
 
-let openBank = null;
+let openBank = null, period = 30, btcOpen = false;
 // Início's bank rows open their bank here.
 export const showBank = (label) => { openBank = label; };
 const money2 = (n) => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -17,11 +18,22 @@ const dot = (label) => `<i class="bankdot" style="background:${BANKS[label]?.col
 const JOINT = ' <span class="chip joint chip-s">conjunta</span>';
 const TOP = 5, TINY = 10;
 
-export function render(t, ctx) {
-  return `${wealthCard(t.wealth, t.income)}${btcCard(btcView(ctx?.data?.rules?.btc, ctx?.data?.snapshot?.btc))}${taxCard(t.income, ctx?.data?.yearEnd, t.today)}`;
+function btcArgs(ctx) {
+  const snap = ctx?.data?.snapshot, q = snap?.btc;
+  return [btcView(ctx?.data?.rules?.btc, q), q, snap?.items?.find((x) => x.label === "binance")?.wallets];
 }
 
-export function bind(pane) {
+export function render(t, ctx) {
+  return `${wealthCard(t.wealth, t.income)}${btcCard(...btcArgs(ctx))}${taxCard(t.income, ctx?.data?.yearEnd, t.today)}`;
+}
+
+export function bind(pane, t, ctx) {
+  const box = pane.querySelector("[data-trend]");
+  if (box) {
+    const [b, q] = btcArgs(ctx);
+    bindTrend(box, b, q?.days, { get: () => period, set: (n) => { period = n; } });
+    pane.querySelector(".btc .det").addEventListener("toggle", (e) => { btcOpen = e.target.open; });
+  }
   pane.querySelectorAll("[data-bank]").forEach((el) => el.addEventListener("toggle", () => {
     if (el.open) openBank = el.dataset.bank; else if (openBank === el.dataset.bank) openBank = null;
   }));
@@ -78,22 +90,28 @@ function wealthCard(w, income) {
     </div>`;
 }
 
-// The Bitcoin purchase (rules file) at the public price: works without the Binance key. The bar runs from one alert
-// limit to the other, the price paid in the middle. A price swing is not "rendimento": it stays out of Rendimentos.
-function btcCard(b) {
+// The Bitcoin purchase (rules file) at the public price, in dollars first: works without the Binance key. The bar runs
+// from one alert limit to the other, the price paid in the middle. A price swing is not "rendimento": it stays out of
+// Rendimentos.
+function btcCard(b, q, wallets) {
   if (!b) return "";
   const tone = (n) => (Math.abs(n) < 0.005 ? "" : n < 0 ? "bad" : "ok"), sign = (n) => (Math.abs(n) < 0.005 ? "" : n < 0 ? "− " : "+ ");
   const pos = Math.max(2, Math.min(98, 50 + (b.change / 0.1) * 50));
-  return `<details class="card fold"><summary><span class="row"><span class="label">Bitcoin · compra de ${ddmm(b.d)}</span>${b.hit ? `<span class="chip ${b.hit === "up" ? "ok" : "bad"}">passou de ${b.hit === "up" ? "+" : "−"}10%</span>` : ""}<em class="cr">›</em></span>
-      <span class="hero-row mt6"><span class="k2">${brl(b.value)}</span><b class="${tone(b.change * 100) || "muted"}">${sign(b.change * 100)}${pct(Math.abs(b.change) * 100, 1)}</b><span class="muted sm">${sign(b.gainBrl)}${brl(Math.abs(b.gainBrl))}</span></span>
-      <span class="rng"><i style="left:${Math.min(50, pos)}%;width:${Math.abs(pos - 50)}%;background:var(${b.change < 0 ? "--bad" : "--ok"})"></i><s></s><u style="left:${pos}%"></u></span>
-      <span class="row muted xs"><span>avisa a −10%</span><span>pago</span><span>+10%</span></span></summary>
-      <div class="list"><div><span class="l">Você pagou<small>US$ ${usd(b.paid)} por BTC</small></span><b class="nw">${usd(b.usdt, 2)} USDT</b></div>
-        <div><span class="l">Agora<small>${usd(b.btc, 5)} BTC · ${when(b.at).text}</small></span><b class="nw">US$ ${usd(b.now)}</b></div>
-        <div><span class="l">Resultado em dólar</span><b class="nw ${tone(b.gainUsd)}">${sign(b.gainUsd)}${usd(Math.abs(b.gainUsd), 2)} USDT</b></div>
-        <div><span class="l">Resultado em real<small>com o dólar a R$ ${usd(b.rate, 2)}</small></span><b class="nw ${tone(b.gainBrl)}">${sign(b.gainBrl)}${brl(Math.abs(b.gainBrl))}</b></div>
-        <div><span class="l">Avisa no Telegram em</span><span class="nw">US$ ${usd(b.low)} ou US$ ${usd(b.high)}</span></div></div>
-    </details>`;
+  const inReal = (l, n) => `<div class="ind"><span>${l}</span><span class="nw ${tone(n)}">${sign(n)}${brl(Math.abs(n), 2)}</span></div>`;
+  const held = (wallets || []).filter((w) => w.name === "BTC" || w.name === "LDBTC").reduce((a, w) => a + w.qty, 0);
+  return `<div class="card btc"><div class="row"><span class="label">Bitcoin</span>${b.hit ? `<span class="chip ${b.hit === "up" ? "ok" : "bad"}">passou de ${b.hit === "up" ? "+" : "−"}10%</span>` : ""}</div>
+      <div class="hero-row mt6"><span class="k2">US$ ${usd(b.usdNow, 2)}</span><b class="${tone(b.change * 100) || "muted"}">${sign(b.change * 100)}${pct(Math.abs(b.change) * 100, 1)}</b><span class="muted sm">${sign(b.gainUsd)}US$ ${usd(Math.abs(b.gainUsd), 2)}</span></div>
+      <div class="buy"><small>Sua compra em ${ddmm(b.d)}</small><b>US$ ${usd(b.paid)} por BTC</b><span>${usd(b.btc, 5)} BTC por US$ ${usd(b.usdt, 2)}</span></div>
+      <div class="rng"><i style="left:${Math.min(50, pos)}%;width:${Math.abs(pos - 50)}%;background:var(${b.change < 0 ? "--bad" : "--ok"})"></i><s></s><u style="left:${pos}%"></u></div>
+      <div class="row muted xs"><span>avisa a −10%</span><span>pago</span><span>+10%</span></div>
+      <div data-trend>${trendCharts(b, q?.days, period)}</div>
+      <details class="det"${btcOpen ? " open" : ""}><summary>Detalhes<em class="cr">›</em></summary><div class="list">
+        <div><span class="l">Preço agora<small>${when(b.at).text}</small></span><b class="nw">US$ ${usd(b.now)}</b></div>
+        <div><span class="l">Resultado em real<small>vale ${brl(b.value, 2)}, dólar a R$ ${usd(b.rate, 2)}</small></span><b class="nw ${tone(b.gainBrl)}">${sign(b.gainBrl)}${brl(Math.abs(b.gainBrl), 2)}</b></div>
+        ${inReal("pelo Bitcoin", b.byBtc)}${inReal("pelo dólar", b.byFx)}
+        ${held > 0 ? `<div><span class="l">Todo o seu Bitcoin<small>${usd(held, 5)} BTC na Binance</small></span><b class="nw">US$ ${usd(held * b.now, 2)}</b></div>` : ""}
+        <div><span class="l">Avisa no Telegram</span><span class="nw">US$ ${usd(b.low)} ou US$ ${usd(b.high)}</span></div></div></details>
+    </div>`;
 }
 
 const BRACKET_COLOR = { 0: "--brand", 0.15: "--c-bills", 0.175: "--c-travel", 0.2: "--warn", 0.225: "--bad" };

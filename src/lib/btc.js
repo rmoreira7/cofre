@@ -3,7 +3,8 @@
 // asked with nothing personal in the request. Without the purchase there is no card and no alert.
 import { brl, pct } from "./format.js";
 
-const PRICES = "https://data-api.binance.vision/api/v3/ticker/price";
+const API = "https://data-api.binance.vision/api/v3", PRICES = `${API}/ticker/price`;
+export const PERIODS = [7, 30, 90];
 export const LIMIT = 0.1;
 
 export const validBtc = (b) => Boolean(b && /^\d{4}-\d{2}-\d{2}$/.test(b.d) && [b.usdt, b.btc, b.brl].every((n) => Number.isFinite(n) && n > 0));
@@ -19,11 +20,23 @@ export async function btcQuote({ fetch = globalThis.fetch, now = Date.now } = {}
   return { usd, brl: real, at: new Date(now()).toISOString() };
 }
 
-// The result in dollars and in reais apart: the second also moves with the dollar.
+// The daily closes behind the two trend charts → { btc: [[day, price]…], fx: [[day, price]…] }, oldest first, today last.
+export async function btcHistory({ fetch = globalThis.fetch } = {}) {
+  const one = async (s) => {
+    const r = await fetch(`${API}/klines?symbol=${s}&interval=1d&limit=${PERIODS.at(-1) + 1}`), rows = r.ok ? await r.json() : null;
+    const days = Array.isArray(rows) ? rows.map((k) => [new Date(k[0]).toISOString().slice(0, 10), Number(k[4])]).filter((p) => p[1] > 0) : [];
+    if (days.length < 2) throw new Error(`Sem o histórico ${s}.`);
+    return days;
+  };
+  const [btc, fx] = await Promise.all([one("BTCUSDT"), one("USDTBRL")]);
+  return { btc, fx };
+}
+
+// The result in dollars and in reais apart: the second also moves with the dollar. byBtc + byFx = gainBrl.
 export function btcView(b, q) {
   if (!validBtc(b) || !(q?.usd > 0) || !(q?.brl > 0)) return null;
   const paid = b.usdt / b.btc, usd = b.btc * q.usd, value = usd * q.brl, change = q.usd / paid - 1;
-  return { ...b, paid, now: q.usd, rate: q.brl, at: q.at, value, change, gainUsd: usd - b.usdt, gainBrl: value - b.usdt * b.brl, low: paid * (1 - LIMIT), high: paid * (1 + LIMIT), hit: change >= LIMIT ? "up" : change <= -LIMIT ? "down" : null };
+  return { ...b, paid, now: q.usd, rate: q.brl, at: q.at, value, change, gainUsd: usd - b.usdt, gainBrl: value - b.usdt * b.brl, byBtc: (usd - b.usdt) * b.brl, byFx: usd * (q.brl - b.brl), usdNow: usd, low: paid * (1 - LIMIT), high: paid * (1 + LIMIT), hit: change >= LIMIT ? "up" : change <= -LIMIT ? "down" : null };
 }
 
 export const usd = (n, d = 0) => n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -35,5 +48,5 @@ export function btcAlert(v, told = null) {
   if (v.hit === told) return { side: told, text: null };
   const up = v.hit === "up", s = (n) => (n < 0 ? "−" : "+");
   return { side: v.hit, text: [`${up ? "📈" : "📉"} <b>Bitcoin ${up ? "subiu" : "caiu"} ${pct(Math.abs(v.change) * 100, 1)} desde a sua compra</b>`,
-    `US$ ${usd(v.now)} agora · você pagou US$ ${usd(v.paid)}`, `Vale <b>${brl(v.value)}</b> · ${s(v.gainBrl)} ${brl(Math.abs(v.gainBrl))} em real, ${s(v.gainUsd)} ${usd(Math.abs(v.gainUsd), 2)} USDT`].join("\n") };
+    `US$ ${usd(v.now)} agora · você pagou US$ ${usd(v.paid)}`, `Vale <b>US$ ${usd(v.usdNow, 2)}</b> · ${s(v.gainUsd)} US$ ${usd(Math.abs(v.gainUsd), 2)}`, `Em real: ${brl(v.value)} · ${s(v.gainBrl)} ${brl(Math.abs(v.gainBrl))}`].join("\n") };
 }

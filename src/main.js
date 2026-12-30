@@ -2,7 +2,7 @@ import { createVault, idbStorage, validPin, sealBackup, openBackup } from "./lib
 import { createBio } from "./lib/bio.js";
 import { createPluggy } from "./lib/pluggy.js";
 import { pullBinance } from "./lib/binance.js";
-import { btcQuote } from "./lib/btc.js";
+import { btcQuote, btcHistory } from "./lib/btc.js";
 import { createMask } from "./ui/mask.js";
 import { DEFAULT_TARGET } from "./lib/spend.js";
 import { slim, holdings, primaryEntity, bankName, shouldAutoRefresh } from "./lib/model.js";
@@ -24,7 +24,7 @@ import * as investments from "./screens/investments/index.js";
 import * as projection from "./screens/projection/index.js";
 import * as settings from "./screens/settings/index.js";
 
-export const APP_VERSION = "0.51.0";
+export const APP_VERSION = "0.52.0";
 const AUTO_LOCK_MS = 5 * 60 * 1000;
 const SCREENS = { home, spend, investments, projection, settings };
 
@@ -216,7 +216,10 @@ async function refresh() {
     next.fx = await rates(next, prev?.fx);
     next.cdi = await cdi(prev?.cdi);
     // The public Bitcoin price, only with a purchase to compare it with; on failure the previous one stays, with its time.
-    if (state.data.rules?.btc) next.btc = await btcQuote().catch(() => prev?.btc || null);
+    if (state.data.rules?.btc) {
+      const [quote, days] = await Promise.all([btcQuote().catch(() => prev?.btc || null), btcHistory().catch(() => prev?.btc?.days || null)]);
+      next.btc = quote && { ...quote, days };
+    }
     // A failed bank keeps its previous data instead of disappearing from the totals.
     next.items = next.items.map((it) => (it.error && prev?.items.find((o) => o.label === it.label && !o.error)) ? { ...prev.items.find((o) => o.label === it.label && !o.error), stale: true, why: it.error } : it);
     // One wealth point per day (the last refresh of the day wins), per bank, for Projeção's reality check.

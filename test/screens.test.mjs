@@ -279,11 +279,18 @@ test("Conexões: Binance is always a row, and its chip says what is missing", ()
   assert.equal(chip(true, { label: "binance", error: "Binance recusou a chave: confira" }), "chave recusada");
 });
 
-test("Carteira: the Bitcoin card needs the purchase and a price", () => {
+test("Carteira: the Bitcoin card needs the purchase and a price; dollars first, what was paid in view, reais apart", () => {
   const sub = investments.subs.find((x) => x.id === "wallet"), t = investments.context(ctx);
   assert.doesNotMatch(sub.render(t, ctx), /Bitcoin/);
-  const html = sub.render(t, { ...ctx, data: { ...data, rules: { ...rules, btc: { d: "2026-11-01", usdt: 100, btc: 0.002, brl: 5 } }, snapshot: { ...snapshot, btc: { usd: 56000, brl: 5.5, at: `${today}T10:00:00Z` } } } });
+  const days = { btc: [["2026-10-31", 40000], ["2026-11-01", 50000], [today, 55000]], fx: [["2026-10-31", 5], ["2026-11-01", 5], [today, 5.4]] };
+  const card = (extra) => sub.render(t, { ...ctx, data: { ...data, rules: { ...rules, btc: { d: "2026-11-01", usdt: 100, btc: 0.002, brl: 5 } }, snapshot: { ...snapshot, items: [...snapshot.items, { label: "binance", accounts: [], investments: [], wallets: [{ name: "BTC", qty: 0.003, brl: 1 }, { name: "LDBTC", qty: 0.001, brl: 1 }] }], btc: { usd: 56000, brl: 5.5, at: `${today}T10:00:00Z`, ...extra } } } });
+  const html = card({ days });
+  assert.match(html, /<span class="k2">US\$ 112,00<\/span>/);
+  assert.match(html, /Sua compra em 01\/11<\/small><b>US\$ 50\.000 por BTC<\/b><span>0,00200 BTC por US\$ 100,00/);
+  assert.match(html, /\+ US\$ 12,00/);
   assert.match(html, /passou de \+10%/);
-  assert.match(html, /\+ 12,00 USDT/);
-  assert.match(html, /\+ R\$ 116/);
+  assert.match(html, /0,00400 BTC na Binance/);
+  assert.equal((html.match(/data-chart=/g) || []).length, 2);
+  assert.match(card({}), /próxima atualização/); // a snapshot from before the charts
+  assert.doesNotMatch(card({ days }) + card({}), /NaN|undefined/);
 });

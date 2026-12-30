@@ -12,7 +12,8 @@ A personal finance PWA that runs entirely on the phone.
   Patrimônio. The watcher cannot (Binance refuses US
   addresses, where GitHub's runners are).
 - Bitcoin, when the rules file carries a purchase (`btc`): Carteira compares it with Binance's public price, and the watcher
-  sends one message each time the price crosses ±10% of what was paid (`src/lib/btc.js`).
+  sends one message each time the price crosses ±10% of what was paid (`src/lib/btc.js`). The result is in dollars first; two
+  charts show BTC/USDT and USDT/BRL over 7, 30 or 90 days (`src/screens/investments/trend.js`).
 - The eye on Início hides every amount in the whole app (`src/ui/mask.js`). It masks the drawn text only: what is sent to
   Telegram or Google Agenda keeps the real numbers.
 - Installments brought forward ("antecipar") go on the bill they were paid with, and count as spending in the month they
